@@ -42,7 +42,9 @@
             ".jpg",
             ".jpeg",
             ".png",
-            ".webp"
+            ".webp",
+            "application/pdf",
+            ".pdf"
           ]
         }
       ]

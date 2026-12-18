@@ -1,5 +1,5 @@
 'use strict'
-const collections=['recettes','menus','placards','courses','notes','documents','retours','idees','historique','profils','votes','reglages','habitudes','evaluations','inspirations','imports'] // MONIA V0.21 : evaluations ; V0.22 : inspirations (gestes du mode Inspiration) ; V0.28 : imports (réglages de l'ajout de recettes)
+const collections=['recettes','menus','placards','courses','notes','documents','retours','idees','historique','profils','votes','reglages','habitudes','evaluations','inspirations','imports','tickets','libelles'] // MONIA V0.21 : evaluations ; V0.22 : inspirations (gestes du mode Inspiration) ; V0.28 : imports (réglages de l'ajout de recettes) ; V0.29 : tickets (tickets de caisse), libelles (noms des produits des tickets)
 const vide=()=>Object.fromEntries(collections.map(k=>[k,[]]))
 const actifs=(s,k)=>s[k].filter(x=>!x.supprime)
 const normal=x=>x.toLowerCase().trim().replace(/\s+/g,' ').replace(/oeuf/g,'œuf')
@@ -14,9 +14,11 @@ const produit=x=>texte(x.nom)&&x.nom.trim()&&nb(x.q)&&['g','ml','pc'].includes(x
 // quantité chiffrée (q = 0, « sel, poivre ») s'il garde sa ligne. Une fiche « à compléter » peut n'avoir aucun ingrédient.
 const RE_ORIGINE_NOM=/^or_[a-z0-9]{6,40}-(p[1-9][0-9]?\.jpg|texte\.json)$/
 const ingredientOk=i=>produit(i)&&(i.q>0||i.q===0&&texte(i.ligne)&&i.ligne.trim()!=='')&&(i.ligne===undefined||texte(i.ligne)&&i.ligne.length<=300)&&(i.doute===undefined||typeof i.doute==='boolean')&&(i.raison===undefined||texte(i.raison)&&i.raison.length<=200)
+// MONIA V0.29 : une ligne de ticket (l = libellé, p = prix, q/u/pu = quantité au poids ou à la pièce)
+const articleOk=a=>a&&texte(a.l)&&a.l.length<=80&&Number.isFinite(a.p)&&(a.q===undefined||Number.isFinite(a.q)&&a.q>0&&['kg','pc'].includes(a.u))&&(a.pu===undefined||Number.isFinite(a.pu))&&(a.doute===undefined||typeof a.doute==='boolean')
 function origineOk(o){
  if(!o||typeof o!=='object'||Array.isArray(o)||JSON.stringify(o).length>20000)return false
- if(!['site','instagram','photo','capture'].includes(o.type))return false
+ if(!['site','instagram','photo','capture','ticket'].includes(o.type))return false
  const lien=u=>u===undefined||texte(u)&&u.length<=2000&&/^https?:\/\//i.test(u)
  if(!lien(o.url)||!lien(o.lien))return false
  if(o.pages!==undefined&&!(Array.isArray(o.pages)&&o.pages.length<=12&&o.pages.every(p=>p&&RE_ORIGINE_NOM.test(p.nom)&&Number.isInteger(p.l)&&Number.isInteger(p.h))))return false
@@ -43,7 +45,9 @@ function verifier(k,x){
  case 'placards':case 'courses':if(!produit(x))erreur();if(k==='courses'&&(![0,1,2].includes(x.urgence)||![0,1,2].includes(x.importance)||typeof x.coche!=='boolean'))erreur();break
  case 'votes':case 'notes':if(!ident(x.recette)||!ident(x.profil))erreur()
  if(k==='notes'&&(!Array.isArray(x.scores)||x.scores.length!==3||!x.scores.every(n=>Number.isInteger(n)&&n>=0&&n<=10)||!['libre','mois','an'].includes(x.periode)||!nb(x.max)))erreur();break
- case 'imports':if(x.id!=='im_reglages'||typeof x.sites!=='boolean'||typeof x.gemini!=='boolean')erreur();break
+ case 'tickets':if(!/^ti_[a-z0-9]{4,40}$/.test(x.id)||!texte(x.magasin)||x.magasin.length>80||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(x.date)||x.ville!==undefined&&!(texte(x.ville)&&x.ville.length<=60)||x.nb!==undefined&&!(Number.isInteger(x.nb)&&x.nb>=0)||x.somme!==undefined&&!Number.isFinite(x.somme)||x.stocks!==undefined&&!['ranges','non'].includes(x.stocks)||x.par!==undefined&&!(texte(x.par)&&x.par.length<=60)||!Number.isFinite(x.total)||!Array.isArray(x.articles)||x.articles.length>400||!x.articles.every(articleOk)||!Array.isArray(x.remises)||x.remises.length>80||!x.remises.every(r=>r&&texte(r.l)&&r.l.length<=80&&Number.isFinite(r.p))||!['ok','ecart'].includes(x.controle)||!['pdf','photo'].includes(x.source)||x.statut!==undefined&&x.statut!=='a-verifier'||x.origine!==undefined&&!origineOk(x.origine)||JSON.stringify(x).length>80000)erreur();break
+ case 'libelles':if(!/^li_[a-z0-9]{2,20}$/.test(x.id)||!texte(x.libelle)||x.libelle.length>80||!texte(x.nom)||x.nom.length>80||x.unite!==undefined&&!['g','ml','pc'].includes(x.unite)||x.quantite!==undefined&&!(Number.isFinite(x.quantite)&&x.quantite>0)||x.ignore!==undefined&&typeof x.ignore!=='boolean')erreur();break
+ case 'imports':if(x.id==='im_journal'){if(!Array.isArray(x.parti)||x.parti.length>40||!x.parti.every(e=>e&&valideDate(e.le)&&['gemini','drive','site'].includes(e.vers)&&texte(e.quoi)&&e.quoi.length<=120))erreur();break}if(x.id!=='im_reglages'||typeof x.sites!=='boolean'||typeof x.gemini!=='boolean')erreur();break // V0.29 : im_journal (ce qui est parti hors fiches : noms des produits)
  case 'reglages':if(!ident(x.profil)||!Number.isInteger(x.parts)||x.parts<1||x.parts>20)erreur();break
  case 'profils':if(!texte(x.nom))erreur();break
  default:if(!texte(x.texte))erreur()

@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),now=()=>new Date().toISOString(),key='monia-cuisine.etat'
 const uid=k=>k+'_'+Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(36)).join('')
-const pages={menus:'Menus',recettes:'Recettes',evaluations:'Avis',placards:'Stocks',courses:'Courses',documents:'Livres',vrac:'En vrac',retours:'Retours',espace:'Espace'} // MONIA V0.21 : Avis (Centre des évaluations, kitchen.js)
+const pages={menus:'Menus',recettes:'Recettes',evaluations:'Avis',placards:'Stocks',courses:'Courses',tickets:'Tickets',documents:'Livres',vrac:'En vrac',retours:'Retours',espace:'Espace'} // MONIA V0.21 : Avis (Centre des évaluations, kitchen.js)
 let s=vide(),page='menus',offset=0,actions=[],pending=[],locked=false
 const rows=k=>actifs(s,k),cfg=()=>rows('reglages')[0],find=(k,id)=>rows(k).find(x=>x.id===id)
 function put(k,x,id=uid(k.slice(0,3))){
@@ -39,7 +39,7 @@ $('inspirer').onclick=()=>{try{inspiration()}catch(err){alert(err.message)}} // 
 function render(){
  $('modal').close();actions=[];$('profile').textContent=(find('profils',profil())?.nom||'Maison')+' · '+cfg().parts+' pers.'
  $('nav').innerHTML=Object.entries(pages).map(([k,t])=>btn(t,()=>go(k),k+'.ouvrir',page===k?'active':'')).join('')
- $('view').innerHTML=title(pages[page],page+'.ecran','h2')+({menus,recettes,evaluations,placards,courses,documents,vrac,retours,espace})[page]()
+ $('view').innerHTML=title(pages[page],page+'.ecran','h2')+({menus,recettes,evaluations,placards,courses,tickets:()=>typeof ticketsPage==='function'?ticketsPage():'',documents,vrac,retours,espace})[page]()
  marque();if(page==='evaluations')lierEvaluations() // MONIA V0.21 : Kitchen by…, thème du profil
 }
 const iso=d=>d.toLocaleDateString('sv-SE')

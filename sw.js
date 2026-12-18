@@ -1,6 +1,6 @@
-/* Kitchen by (téléphone) — ca5218d548fb */
-const CACHE = 'kitchen-ca5218d548fb';
-const FICHIERS = ['./', './index.html', './manifest.webmanifest', './style.css', './coeur.js', './catalogue.js', './saisie.js', './app.js', './pdf.js', './pdf.worker.js', './icone.png', './grande.png', './kitchen.js', './inspiration.js', './signature.woff2', './partage-coeur.js', './partage.js', './import-coeur.js', './import.js'];
+/* Kitchen by (téléphone) — 36c398b67944 */
+const CACHE = 'kitchen-36c398b67944';
+const FICHIERS = ['./', './index.html', './manifest.webmanifest', './style.css', './coeur.js', './catalogue.js', './saisie.js', './app.js', './pdf.js', './pdf.worker.js', './icone.png', './grande.png', './kitchen.js', './inspiration.js', './signature.woff2', './partage-coeur.js', './partage.js', './import-coeur.js', './import.js', './tickets-coeur.js', './tickets.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((k) => k.startsWith('kitchen-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 // MONIA V0.28 : « Partager » vers Kitchen. Android envoie le lien ou les images ici ; on les range sur le téléphone
@@ -16,7 +16,7 @@ async function recevoirPartage (r) {
   const vers = (q) => Response.redirect(new URL('./?partage=' + q, self.registration.scope).href, 303);
   try {
     const f = await r.formData();
-    const images = f.getAll('images').filter((x) => x && typeof x === 'object' && String(x.type || '').startsWith('image/') && x.size <= 40e6).slice(0, 12);
+    const images = f.getAll('images').filter((x) => x && typeof x === 'object' && (String(x.type || '').startsWith('image/') || x.type === 'application/pdf') && x.size <= 40e6).slice(0, 40);
     const id = 'pa_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8).replace(/[^a-z0-9]/g, '');
     const entree = { id, le: new Date().toISOString(), titre: String(f.get('title') || '').slice(0, 500), texte: String(f.get('text') || '').slice(0, 5000), url: String(f.get('url') || '').slice(0, 2000), images };
     const d = await base();

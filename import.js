@@ -40,7 +40,7 @@
   MESSAGES.action = MESSAGES.cle
   const message = (rep) => MESSAGES[rep && rep.erreur] || MESSAGES.defaut
   const VERS = { site: 'le site', gemini: 'Gemini (Google)', drive: 'ton Drive' }
-  const TYPES = { site: 'Page d’un site', instagram: 'Instagram', photo: 'Photo d’une page de livre', capture: 'Capture d’écran' }
+  const TYPES = { site: 'Page d’un site', instagram: 'Instagram', photo: 'Photo d’une page de livre', capture: 'Capture d’écran', ticket: 'Ticket de caisse en photo' }
 
   /* ---------- Réglages partagés (bouton « Couper ») et accord de la personne sur CET appareil ---------- */
   const reglages = () => { const x = find('imports', 'im_reglages'); return { sites: !x || x.sites !== false, gemini: !x || x.gemini !== false } }
@@ -266,7 +266,7 @@
   /* ---------- Accord de la personne (une fois par téléphone, modifiable) ---------- */
   function demanderAccord (suite) {
     show('Lire tes photos avec l’IA ?', 'import.accord',
-      '<p>Pour transformer une photo ou une capture en fiche, Kitchen l’envoie à <b>Gemini, l’IA de Google</b>, par le relais Google du propriétaire de MONIA, seulement pour la lire.</p>' +
+      '<p>Pour transformer une photo ou une capture en fiche (recette ou ticket de caisse), Kitchen l’envoie à <b>Gemini, l’IA de Google</b>, par le relais Google du propriétaire de MONIA, seulement pour la lire. Pour proposer des noms de produits, seuls leurs libellés partent.</p>' +
       '<p>L’original reste dans Kitchen et dans le Drive. Avec l’offre gratuite, Google peut se servir de ce qu’on envoie à Gemini pour améliorer ses produits : <b>n’envoie pas de photo personnelle</b> (visages, papiers…).</p>' +
       '<p>Les pages des sites, elles, sont lues sans IA. Tu peux changer d’avis à tout moment : Mon espace › Ajouter des recettes.</p>' +
       '<div class=row>' + btn('✅ D’accord', () => { try { localStorage.setItem(ACCORD, 'oui') } catch (e) { /* rien */ } $('modal').close(); suite() }, 'import.accord', 'primary') + ' ' +
@@ -296,7 +296,7 @@
         brouillon = { images: [], lien: '', rid: '', type: 'photo' }
         $('modal').close()
         avecAccord(() => (b.rid ? ajouterPages(b.rid, b.images) : ajouter({ type: lien && I.estInstagram(lien) ? 'instagram' : b.type, lien: lien || undefined, images: b.images })))
-      }, 'import.lire', 'primary') + '</div>' +
+      }, 'import.lire', 'primary') + (globalThis.TicketsKitchenUI && !cible && brouillon.images.length ? ' ' + btn('🧾 C’est un ticket de caisse', () => { const im = brouillon.images; brouillon = { images: [], lien: '', rid: '', type: 'photo' }; $('modal').close(); go('tickets'); TicketsKitchenUI.ouvrirPhoto(im) }, 'tickets.photo') : '') + '</div>' +
       '<p><small>L’original est toujours gardé, même si la lecture échoue.</small></p>')
     const prendre = async (input) => {
       const fichiers = Array.from(input.files || []).filter((f) => /^image\//.test(f.type))
@@ -339,6 +339,9 @@
     try { e = await idb('partages', 'readonly', (s) => s.get(m[1])); await idb('partages', 'readwrite', (s) => s.delete(m[1])) } catch (x) { e = null }
     if (!e) return
     const lien = I.lien([e.url, e.texte, e.titre].join(' '))
+    // (V0.29) Des PDF (tickets de caisse téléchargés) : vers l'onglet Tickets.
+    const pdf = (e.images || []).filter((f) => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')))
+    if (pdf.length && globalThis.TicketsKitchenUI) { go('tickets'); return TicketsKitchenUI.recevoirPdf(pdf) }
     const fichiers = (e.images || []).filter((f) => f && /^image\//.test(f.type || ''))
     go('recettes')
     if (fichiers.length) {
@@ -409,17 +412,20 @@
   }
   function voirOriginal (rid) {
     const r = find('recettes', rid)
-    if (!r || !r.origine) return
-    const o = r.origine, d = calque()
+    if (r && r.origine) montrerOriginal(r.nom, r.origine)
+  }
+  // (V0.29) Aussi pour les tickets de caisse en photo.
+  function montrerOriginal (nom, o) {
+    const d = calque(), ticket = o.type === 'ticket'
     const lien = (u, t) => '<p><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + t + ' ↗</a><small>' + esc(u) + '</small></p>'
     d.innerHTML = '<button type=button data-original=fermer>Fermer</button>' +
-      '<div class=row><h2 data-point="cuisine.import.original">📄 Original de « ' + esc(r.nom) + ' »</h2>' + pt('import.original', 'Voir l’original') + '</div>' +
-      '<p><small>' + esc(TYPES[o.type] || '') + ' · ajoutée ' + esc(quand(o.le)) + (o.par ? ' depuis « ' + esc(o.par) + ' »' : '') + '</small></p>' +
+      '<div class=row><h2 data-point="cuisine.import.original">📄 Original de « ' + esc(nom) + ' »</h2>' + pt('import.original', 'Voir l’original') + '</div>' +
+      '<p><small>' + esc(TYPES[o.type] || '') + (ticket ? ' · ajouté ' : ' · ajoutée ') + esc(quand(o.le)) + (o.par ? ' depuis « ' + esc(o.par) + ' »' : '') + '</small></p>' +
       (o.url ? lien(o.url, '🌐 Ouvrir la page du site') : '') + (o.lien ? lien(o.lien, '📸 Ouvrir le post Instagram') : '') +
-      (o.pages || []).map((p, i) => '<figure class="original-page" data-nom="' + esc(p.nom) + '"><figcaption>Page ' + (i + 1) + ' · touche l’image pour zoomer</figcaption><button type=button class="original-image" data-original=zoom aria-label="Zoomer"><span>⏳ Chargement…</span></button></figure>').join('') +
+      (o.pages || []).map((p, i) => '<figure class="original-page" data-nom="' + esc(p.nom) + '"><figcaption>' + (ticket ? 'Photo ' : 'Page ') + (i + 1) + ' · touche l’image pour zoomer</figcaption><button type=button class="original-image" data-original=zoom aria-label="Zoomer"><span>⏳ Chargement…</span></button></figure>').join('') +
       (o.texte ? '<p><button type=button data-original=texte data-nom="' + esc(o.texte) + '">📝 Texte copié de la page (au cas où elle disparaît)</button></p><div class="original-texte"></div>' : '') +
-      ((o.parti || []).length ? '<details><summary>Ce qui est parti pour cette recette</summary><ul>' + o.parti.map((e) => '<li>' + esc(quand(e.le)) + ' → ' + esc(VERS[e.vers] || e.vers) + ' : ' + esc(e.quoi) + '</li>').join('') + '</ul></details>' : '') +
-      (!o.url && !o.lien && !(o.pages || []).length ? '<p>Pas d’original pour cette fiche.</p>' : '')
+      ((o.parti || []).length ? '<details><summary>Ce qui est parti pour ' + (ticket ? 'ce ticket' : 'cette recette') + '</summary><ul>' + o.parti.map((e) => '<li>' + esc(quand(e.le)) + ' → ' + esc(VERS[e.vers] || e.vers) + ' : ' + esc(e.quoi) + '</li>').join('') + '</ul></details>' : '') +
+      (!o.url && !o.lien && !(o.pages || []).length ? '<p>Pas d’original ' + (ticket ? 'pour ce ticket' : 'pour cette fiche') + '.</p>' : '')
     d.showModal(); d.scrollTop = 0
     ;(o.pages || []).forEach(async (p) => {
       const fig = d.querySelector('figure[data-nom="' + p.nom + '"] .original-image')
@@ -464,7 +470,11 @@
     const enCours = r.origine && r.origine.lecture === 'en-cours' && Date.now() - Date.parse(r.majLe) < 3 * 60000
     return '<small class="import-badge">' + (enCours ? '⏳ Lecture en cours' : r.statut === 'a-verifier' ? '⚠️ À vérifier' + (r.ia ? ' · créée par l’IA' : '') : '✍️ À compléter') + '</small>'
   }
-  globalThis.ImportKitchenUI = { entete, badge, voirOriginal, relire, lire, ajouter, recevoirLien, ouvrirPhoto, ouvrirSite, MESSAGES }
+  globalThis.ImportKitchenUI = {
+    entete, badge, voirOriginal, relire, lire, ajouter, recevoirLien, ouvrirPhoto, ouvrirSite, MESSAGES,
+    // (V0.29) Ce que les tickets de caisse réutilisent : le relais, les originaux, l'accord, le bouton « Couper ».
+    outils: { relais, original, garderLocal, lireLocal, preparerImage, avecAccord, accord, reglages, iaPermise, aleatoire, message, MESSAGES, TELEPHONE, nomAppareil, quand, montrerOriginal, VERS }
+  }
 
   const recettesAvant = recettes
   recettes = function () {
@@ -480,10 +490,11 @@
   function carteReglages () {
     const g = reglages(), a = accord(), tout = g.sites || g.gemini
     const ecrire = (sites, gemini) => change(() => put('imports', { sites, gemini }, 'im_reglages'))
-    const envois = rows('recettes').filter((r) => r.origine && r.origine.parti).flatMap((r) => r.origine.parti.map((e) => Object.assign({ nom: r.nom }, e))).sort((x, y) => y.le.localeCompare(x.le)).slice(0, 50)
+    const envois = rows('recettes').filter((r) => r.origine && r.origine.parti).flatMap((r) => r.origine.parti.map((e) => Object.assign({ nom: r.nom }, e)))
+      .concat(globalThis.TicketsKitchenUI ? TicketsKitchenUI.envois() : []).sort((x, y) => y.le.localeCompare(x.le)).slice(0, 50)
     const aRevoir = new Date().toISOString().slice(0, 10) >= DECISION.revoir
     return card('Ajouter des recettes', 'import.reglages',
-      '<p>🌐 Lecture des sites (par le relais, sans IA) : <b>' + (g.sites ? 'permise' : '⛔ coupée') + '</b><br>🤖 Lecture des photos et captures par Gemini : <b>' + (g.gemini ? 'permise' : '⛔ coupée') + '</b>' +
+      '<p>🌐 Lecture des sites (par le relais, sans IA) : <b>' + (g.sites ? 'permise' : '⛔ coupée') + '</b><br>🤖 Lecture des photos, captures et tickets par Gemini : <b>' + (g.gemini ? 'permise' : '⛔ coupée') + '</b>' +
       (TELEPHONE ? '<br>📱 Sur ce téléphone : <b>' + (a === 'oui' ? 'tu as accepté la lecture par Gemini' : a === 'non' ? 'tu as refusé la lecture par Gemini' : 'pas encore demandé') + '</b>' : '') + '</p>' +
       '<div class=row>' + btn(tout ? '⛔ Couper la lecture automatique (pour tous)' : 'Réactiver la lecture automatique', () => (tout ? ecrire(false, false) : ecrire(true, true)), 'import.couper', tout ? '' : 'primary') + ' ' +
       (tout ? btn(g.gemini ? 'Couper seulement Gemini' : 'Réactiver Gemini', () => ecrire(g.sites, !g.gemini), 'import.couper') + ' ' : '') +
