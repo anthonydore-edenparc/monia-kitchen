@@ -29,5 +29,5 @@ self.addEventListener('fetch', (e) => {
   const r = e.request;
   if (r.method === 'POST' && new URL(r.url).origin === location.origin && new URL(r.url).pathname.endsWith('/partager')) { e.respondWith(recevoirPartage(r)); return; }
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(fetch(r).then((rep) => { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(r, copie)); return rep; }).catch(() => caches.match(r, { ignoreSearch: true }).then((m) => m || caches.match('./index.html'))));
+  e.respondWith(fetch(r, { cache: 'no-cache' }).then((rep) => { const copie = rep.clone(); caches.open(CACHE).then((c) => c.put(r, copie)); return rep; }).catch(() => caches.match(r, { ignoreSearch: true }).then((m) => m || caches.match('./index.html'))));
 });
