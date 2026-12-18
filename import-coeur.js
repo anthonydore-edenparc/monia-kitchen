@@ -131,8 +131,21 @@
   }
 
   /* Affichage d'un ingrédient sur la fiche (esc fourni par l'appli). */
+  /* Une quantité lisible : ½, 1 ¼, 2,5… (pièces), 150 ou 7,5 (g, ml). */
+  const FR = [[0.25, '¼'], [0.5, '½'], [0.75, '¾'], [1 / 3, '⅓'], [2 / 3, '⅔']]
+  I.quantiteTexte = function (q, unite) {
+    if (!(q > 0)) return '0'
+    if (unite === 'pc') {
+      const e = Math.floor(q + 1e-9), f = q - e
+      if (f < 0.02) return String(e)
+      const s = FR.find(([v]) => Math.abs(f - v) < 0.02)
+      if (s) return (e ? e + ' ' : '') + s[1]
+    }
+    const r = q >= 10 ? Math.round(q) : Math.round(q * 10) / 10
+    return String(r).replace('.', ',')
+  }
   I.htmlIngredient = function (i, esc) {
-    let h = i.q === 0 && i.ligne ? esc(i.ligne) : esc(i.nom) + ' · ' + i.q + ' ' + i.unite
+    let h = i.q === 0 && i.ligne ? esc(i.ligne) : esc(i.nom) + ' · ' + I.quantiteTexte(i.q, i.unite) + ' ' + i.unite
     if (i.q !== 0 && i.ligne && (i.doute || CONVERSION.test(i.ligne))) h += ' <small class="ligne-origine">(' + esc(i.ligne) + ')</small>'
     if (i.doute) h = '<span class="doute">⚠️ ' + h + ' <small>' + esc(i.raison || 'quantité douteuse') + ' : vérifie avec l’original.</small></span>'
     return h

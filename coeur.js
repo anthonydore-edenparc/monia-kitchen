@@ -60,6 +60,8 @@ function fusion(s,d){
  return out
 }
 function quantites(r,n){return r.ingredients.map(i=>({...i,q:i.q?Math.ceil(i.q*n/r.parts-1e-8):0}))}
+// MONIA V0.28.1 : sur la fiche, la quantité exacte (½ sachet reste ½) ; l'arrondi au-dessus reste pour les courses et les stocks
+function quantitesFiche(r,n){return r.ingredients.map(i=>({...i,q:i.q?Math.round(i.q*n/r.parts*100)/100:0}))}
 function besoins(s,jours){
  const m=new Map()
  for(const p of actifs(s,'menus').filter(p=>jours.includes(p.date))){
