@@ -41,10 +41,12 @@
     return '<b>' + esc(l) + '</b><br><small class="ticket-anommer">à nommer</small>'
   }
   const quantite = (a) => (a.u === 'kg' ? String(a.q).replace('.', ',') + ' kg × ' + euros(a.pu) + '/kg' : a.u === 'pc' ? a.q + ' × ' + euros(a.pu) : '')
-  function aNommer (l, N) {
+  // Les libellés sans nom, avec le nombre de tickets où ils apparaissent ; min = seuil (V0.29.1 : 2 achats par défaut).
+  const SEUIL = 2
+  function aNommer (l, N, min) {
     const n = new Map()
-    for (const t of l) for (const a of t.articles) if (!N.has(a.l)) n.set(a.l, (n.get(a.l) || 0) + 1)
-    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    for (const t of l) for (const lib of new Set(t.articles.map((a) => a.l))) if (!N.has(lib)) n.set(lib, (n.get(lib) || 0) + 1)
+    return [...n].filter((x) => !min || x[1] >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }
   function doublon (el, sauf) {
     const id = T.id(T.versLecture(el))
@@ -64,7 +66,7 @@
   /* ---------- L'onglet « Tickets » ---------- */
   let toutVoir = false
   globalThis.ticketsPage = function () {
-    const l = tickets(), N = noms(), n = aNommer(l, N).length
+    const l = tickets(), N = noms(), n = aNommer(l, N, SEUIL).length
     const av = l.filter((t) => t.statut === 'a-verifier'), ranger = l.filter(aRanger)
     return card('Ajouter un ticket', 'tickets.ajouter',
       '<div class="row import-choix">' + (TELEPHONE ? btn('📷 Ticket en photo', () => ouvrirPhoto(), 'tickets.photo', 'primary') + ' ' : '') +
@@ -184,14 +186,14 @@
     $('status').textContent = ''
     render()
     const l = ajoutes.map((id) => find('tickets', id)).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date))
-    const n = aNommer(l, noms()).length, ecarts = l.filter((t) => t.controle !== 'ok').length
+    const n = aNommer(tickets(), noms(), SEUIL).length, ecarts = l.filter((t) => t.controle !== 'ok').length
     show('🧾 Tickets PDF', 'tickets.bilan',
       (l.length ? '<p>✓ <b>' + l.length + ' ticket' + (l.length > 1 ? 's' : '') + ' ajouté' + (l.length > 1 ? 's' : '') + '</b>' + (l.length > 1 ? ' (du ' + jour(l[0].date, true) + ' au ' + jour(l[l.length - 1].date, true) + ')' : ' (' + jour(l[0].date, true) + ', ' + euros(l[0].total) + ')') + '.</p>' : '') +
       (l.length && !ecarts ? '<p class="ticket-ok">✓ Pour chacun, la somme des lignes est égale au total du ticket.</p>' : '') +
       (ecarts ? '<p class="import-alerte">⚠️ ' + ecarts + ' ticket' + (ecarts > 1 ? 's' : '') + ' avec un écart : ouvre-le' + (ecarts > 1 ? 's' : '') + ' pour vérifier.</p>' : '') +
       (deja.length ? '<p>' + deja.length + ' déjà dans Kitchen (pas ajouté' + (deja.length > 1 ? 's' : '') + ' deux fois).</p>' : '') +
       (illisibles.length ? '<p class="import-alerte">⚠️ Non reconnu' + (illisibles.length > 1 ? 's' : '') + ' : ' + illisibles.slice(0, 5).map(esc).join(', ') + '. Kitchen lit les tickets PDF de supermarché (texte, pas une image scannée).</p>' : '') +
-      '<div class=row>' + (n ? btn('🏷️ Nommer les produits (' + n + ' nouveaux)', () => ouvrirNoms(), 'tickets.noms', 'primary') + ' ' : '') +
+      '<div class=row>' + (n ? btn('🏷️ Nommer les produits (' + n + ' achetés au moins ' + SEUIL + ' fois)', () => ouvrirNoms(), 'tickets.noms', 'primary') + ' ' : '') +
       (l.length === 1 && aRanger(l[0]) ? btn('📦 Ranger dans les stocks', () => ouvrirStocks(l[0].id), 'tickets.stocks') + ' ' : '') +
       (l.length === 1 ? btn('Voir le ticket', () => detail(l[0].id), 'tickets.detail') : '') + '</div>')
   }
@@ -294,50 +296,69 @@
     }
   }
 
-  /* ---------- Noms des produits : Kitchen propose, une personne valide une fois ---------- */
-  const propositions = new Map()
+  /* ---------- Noms des produits : Kitchen propose, une personne valide une fois ----------
+     V0.29.1 : seuls les produits achetés au moins 2 fois sont demandés (les autres gardent leur libellé, et peuvent être
+     nommés plus tard) ; Gemini propose tous les noms d'un coup ; pages de 20 ; propositions gardées sur l'appareil. */
+  const CLE_PROPOSITIONS = 'monia-cuisine.noms-proposes'
+  const propositions = new Map((() => { try { return JSON.parse(localStorage.getItem(CLE_PROPOSITIONS) || '[]') } catch (e) { return [] } })())
+  const garderPropositions = () => { try { localStorage.setItem(CLE_PROPOSITIONS, JSON.stringify([...propositions].slice(-600))) } catch (e) { /* plein : tant pis */ } }
+  const LOT = 20
+  let voirTout = false
   function ouvrirNoms (seulement) {
-    const N = noms(), tous = aNommer(tickets(), N).filter((x) => !seulement || seulement.includes(x[0]))
-    const lot = tous.slice(0, 12)
-    if (!lot.length) return show('🏷️ Noms des produits', 'tickets.noms', '<p>✓ Tous les produits ont un nom.</p>' + gardes())
+    const N = noms(), l = tickets()
+    for (const k of [...propositions.keys()]) if (N.has(k)) propositions.delete(k)
+    const frequents = aNommer(l, N, SEUIL), rares = aNommer(l, N).length - frequents.length
+    const tous = seulement ? aNommer(l, N).filter((x) => seulement.includes(x[0])) : voirTout ? aNommer(l, N) : frequents
+    const lot = tous.slice(0, LOT), sansProposition = tous.filter(([x]) => !propositions.has(x)).length
+    const autres = !seulement && rares ? '<p><small>' + (voirTout ? 'Tous les produits sont affichés. ' : rares + ' produit' + (rares > 1 ? 's' : '') + ' acheté' + (rares > 1 ? 's' : '') + ' une seule fois : ' + (rares > 1 ? 'ils gardent' : 'il garde') + ' le libellé du ticket. ') + '</small>' + btn(voirTout ? 'Seulement ceux achetés au moins ' + SEUIL + ' fois' : 'Les nommer aussi', () => { voirTout = !voirTout; ouvrirNoms() }, 'tickets.noms') + '</p>' : ''
+    if (!lot.length) return show('🏷️ Noms des produits', 'tickets.noms', '<p>✓ ' + (seulement ? 'Ces produits ont un nom.' : 'Tous les produits achetés au moins ' + SEUIL + ' fois ont un nom.') + '</p>' + autres + gardes())
     show('🏷️ Noms des produits (' + tous.length + ' à nommer)', 'tickets.noms',
-      '<p><small>Un nom clair pour chaque libellé du ticket : il servira pour les prix, les stocks et les courses. Une seule fois par produit. Corrige ce qui ne va pas, puis « Garder ces noms ».</small></p>' +
-      lot.map(([l, n], i) => {
-        const p = propositions.get(l) || {}
-        const q = p.contenance || T.quantiteDansLibelle(l)
-        return '<fieldset class="ticket-nom"><legend>' + esc(l) + ' <small>· ' + n + ' fois' + (p.ia ? ' · ✨ proposé par Gemini' : '') + '</small></legend>' +
-          field('Nom', 'nomP' + i, p.nom || T.nomSimple(l)) + field('Contenance (facultatif)', 'conP' + i, T.texteContenance(q), 'text', 'placeholder="500 g, 1 l, 6…"') +
+      '<p><small>Un nom clair pour chaque libellé du ticket : il servira pour les prix, les stocks et les courses. Une seule fois par produit. Corrige ce qui ne va pas, puis « Valider ».</small></p>' +
+      (TELEPHONE && sansProposition ? '<div class=row>' + btn('✨ Proposer les ' + Math.min(sansProposition, 240) + ' noms avec Gemini', () => avecAccord(() => proposer(tous.filter(([x]) => !propositions.has(x)).slice(0, 240).map((x) => x[0]), seulement)), 'tickets.noms', 'primary') + '</div><p><small>✨ Seuls les libellés des produits partent vers Gemini (pas les prix, ni les dates).</small></p>' : '') +
+      (!TELEPHONE ? '<p><small>Sur le téléphone, Kitchen peut demander à Gemini de proposer tous les noms d’un coup.</small></p>' : '') +
+      lot.map(([lib, n], i) => {
+        const p = propositions.get(lib) || {}
+        const q = p.contenance || T.quantiteDansLibelle(lib)
+        return '<fieldset class="ticket-nom"><legend>' + esc(lib) + ' <small>· ' + n + ' ticket' + (n > 1 ? 's' : '') + (p.ia ? ' · ✨ proposé par Gemini' : '') + '</small></legend>' +
+          field('Nom', 'nomP' + i, p.nom || T.nomSimple(lib)) + field('Contenance (facultatif)', 'conP' + i, T.texteContenance(q), 'text', 'placeholder="500 g, 1 l, 6…"') +
           '<label class="ticket-case"><input type=checkbox id="ignP' + i + '"' + (p.aliment === false ? ' checked' : '') + '> Pas pour la cuisine (hygiène, maison…)</label></fieldset>'
       }).join('') +
-      '<div class=row>' + btn('✓ Garder ces ' + lot.length + ' noms', () => {
-        const items = lot.map(([l], i) => {
+      '<div class=row>' + btn('✓ Valider ces ' + lot.length + ' noms', () => {
+        const items = lot.map(([lib], i) => {
           const nom = val('nomP' + i), c = val('conP' + i)
-          if (!nom) throw new Error('Il manque un nom pour « ' + l + ' ».')
-          const x = { libelle: l, nom: nom.slice(0, 80) }
+          if (!nom) throw new Error('Il manque un nom pour « ' + lib + ' ».')
+          const x = { libelle: lib, nom: nom.slice(0, 80) }
           if (c) { const q = T.contenance(c); if (!q) throw new Error('Contenance non comprise pour « ' + nom + ' » : exemple 500 g, 1 l ou 6.'); x.quantite = q.quantite; x.unite = q.unite }
           if ($('ignP' + i).checked) x.ignore = true
           return x
         })
         change(() => items.forEach((x) => put('libelles', x, T.idLibelle(x.libelle))))
+        items.forEach((x) => propositions.delete(x.libelle)); garderPropositions()
+        $('status').textContent = '✓ ' + items.length + ' noms gardés' + (tous.length > items.length ? ', encore ' + (tous.length - items.length) + '.' : '.')
         ouvrirNoms(seulement)
-      }, 'tickets.noms', 'primary') + ' ' +
-      (TELEPHONE && lot.some(([l]) => !propositions.has(l)) ? btn('✨ Proposer des noms avec Gemini', () => avecAccord(() => proposer(tous.slice(0, 60).map((x) => x[0]), seulement)), 'tickets.noms') : '') + '</div>' +
-      (TELEPHONE ? '<p><small>✨ Seuls les libellés des produits partent vers Gemini (pas les prix, ni les dates).</small></p>' : '<p><small>Sur le téléphone, Kitchen peut demander à Gemini de proposer les noms.</small></p>') + gardes())
+      }, 'tickets.noms', 'primary') + '</div>' + autres + gardes())
   }
   async function proposer (libelles, seulement) {
     if (!reglages().gemini) return alert('La lecture par Gemini est coupée (Mon espace › Ajouter des recettes) : les noms restent proposés par Kitchen seule.')
     if (accord() !== 'oui') return alert('Tu as refusé la lecture par Gemini : les noms restent proposés par Kitchen seule.')
-    $('status').textContent = '⏳ Gemini propose des noms…'
-    const rep = await relais('lire', { consigne: CONSIGNE_NOMS, texte: libelles.join('\n') })
-    $('status').textContent = ''
-    if (rep && (rep.envois || []).length) { change(() => journal(libelles.length + ' libellés de produits à nommer')) }
-    if (!rep || !rep.ok) return alert(rep && (rep.erreur === 'action' || rep.erreur === 'format') ? 'Le relais doit être mis à jour (version 1.7).' : message(rep))
-    const l = rep.resultat && Array.isArray(rep.resultat.noms) ? rep.resultat.noms : []
-    for (const x of l.slice(0, 80)) {
-      if (!x || typeof x.libelle !== 'string' || typeof x.nom !== 'string' || !libelles.includes(x.libelle)) continue
-      const c = x.contenance && T.contenance(x.contenance.quantite + ' ' + (x.contenance.unite || ''))
-      propositions.set(x.libelle, { nom: x.nom.trim().slice(0, 80), contenance: c || null, aliment: x.aliment !== false, ia: true })
+    let faits = 0, erreur = null
+    for (let i = 0; i < libelles.length; i += 60) {
+      const paquet = libelles.slice(i, i + 60)
+      $('status').textContent = '⏳ Gemini propose des noms… (' + faits + ' / ' + libelles.length + ')'
+      const rep = await relais('lire', { consigne: CONSIGNE_NOMS, texte: paquet.join('\n') })
+      if (rep && (rep.envois || []).length) change(() => journal(paquet.length + ' libellés de produits à nommer'))
+      if (!rep || !rep.ok) { erreur = rep && (rep.erreur === 'action' || rep.erreur === 'format') ? 'Le relais doit être mis à jour (version 1.7).' : message(rep); break }
+      const l = rep.resultat && Array.isArray(rep.resultat.noms) ? rep.resultat.noms : []
+      for (const x of l.slice(0, 80)) {
+        if (!x || typeof x.libelle !== 'string' || typeof x.nom !== 'string' || !paquet.includes(x.libelle)) continue
+        const c = x.contenance && T.contenance(x.contenance.quantite + ' ' + (x.contenance.unite || ''))
+        propositions.set(x.libelle, { nom: x.nom.trim().slice(0, 80), contenance: c || null, aliment: x.aliment !== false, ia: true })
+      }
+      faits += paquet.length
+      garderPropositions()
     }
+    $('status').textContent = erreur ? '' : '✨ ' + faits + ' noms proposés : vérifie-les, puis « Valider ».'
+    if (erreur) alert(erreur + (faits ? ' (' + faits + ' noms déjà proposés)' : ''))
     ouvrirNoms(seulement)
   }
   function gardes () {
