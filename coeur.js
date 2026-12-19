@@ -35,6 +35,8 @@ function verifier(k,x){
  case 'habitudes':if(!produit(x)||!x.q||!texte(x.info)||!texte(x.photo)||x.photo.length>150000||!/^data:image[/]jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.photo))erreur();break
  case 'recettes':if(!texte(x.nom)||!texte(x.etapes)||!nb(x.minutes)||!nb(x.parts)||!x.parts||!Array.isArray(x.ingredients)||!x.ingredients.length&&x.statut!=='a-completer'||!x.ingredients.every(ingredientOk))erreur()
  if(x.statut!==undefined&&!['a-verifier','a-completer'].includes(x.statut)||x.origine!==undefined&&!origineOk(x.origine)||x.ia!==undefined&&typeof x.ia!=='boolean')erreur()
+ // MONIA V0.32 : moment(s) de la recette (petit-déjeuner, repas, goûter, dessert, apéritif), facultatif
+ if(x.moments!==undefined&&!(Array.isArray(x.moments)&&x.moments.length<=5&&new Set(x.moments).size===x.moments.length&&x.moments.every(m=>['petit-dejeuner','repas','gouter','dessert','apero'].includes(m))))erreur()
  // MONIA V0.21 : photo du plat facultative (réduite, JPEG)
  if(x.photo!==undefined&&!(texte(x.photo)&&x.photo.length<=150000&&/^data:image[/]jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.photo)))erreur();break
  // MONIA V0.21 : évaluation d'une recette par un profil (critères facultatifs, voir kitchen.js)

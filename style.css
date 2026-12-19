@@ -227,3 +227,9 @@ button.point:hover::after,button.point:focus-visible::after{transform:scale(1.25
 .pt-mini::after{content:"";width:13px;height:13px;border-radius:50%;background:#F08A4B;box-shadow:0 0 0 2px var(--carte),0 1px 3px rgb(0 0 0 / .35)}
 .pt-exemple{background:transparent;width:18px;height:18px;font-size:0}
 .pt-exemple::after{content:"";width:12px;height:12px;border-radius:50%;background:#F08A4B;box-shadow:0 0 0 2px var(--carte)}
+
+/* V0.32 : moments des recettes (point orange du propriétaire) */
+.badge-moment{display:inline-block;margin:0 4px 6px 0;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--bord);color:var(--texte2)}
+.filtres-moments{flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.filtres-moments button{min-height:36px;padding:4px 12px;font-size:14px}
+.moments{flex-wrap:wrap;gap:6px}
