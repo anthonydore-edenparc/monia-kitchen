@@ -32,14 +32,21 @@ function show(t,p,b){$('modal').innerHTML=btn('Fermer',()=>$('modal').close(),'d
 function change(f){f();save();render()}
 function go(k){page=k;render();scrollTo(0,0)}
 document.addEventListener('click',async e=>{let b=e.target.closest('[data-act]');if(b)try{await actions[b.dataset.act]()}catch(err){alert(err.message)}})
-$('profile').onclick=()=>go('espace')
+$('profile').onclick=()=>quiUtilise() // V0.32 : changer de personne sur CET appareil
+// MONIA V0.32 (propriétaire, 19/12 : « vérifie si entre mon portable et le sien ce sont bien 2 sessions différentes ») :
+// la personne choisie est rangée sur l'appareil (« reglages », jamais partagé). Un appareil qui n'a jamais choisi demande une fois.
+function quiUtilise(premiere){
+ show('👤 Qui utilise cet appareil ?','espace.choix','<p>Chaque appareil garde son propre choix : choisir ici ne change rien sur les autres téléphones ni sur le PC.</p><div class="row profils-choix">'+rows('profils').map(p=>btn((profil()===p.id&&cfg().choisi?'✓ ':'')+p.nom,()=>{change(()=>put('reglages',{...cfg(),profil:p.id,choisi:true},cfg().id))},'espace.choix',profil()===p.id&&cfg().choisi?'primary':'')).join('')+'</div>'+field('Ce n’est personne de la liste ? Ton prénom','nouveauProfil')+btn('Ajouter et choisir',()=>{const n=val('nouveauProfil');if(!n)throw Error('Écris ton prénom.');change(()=>{const p=put('profils',{nom:n.slice(0,40)});put('reglages',{...cfg(),profil:p.id,choisi:true},cfg().id)})},'espace.ajouter','primary')+(premiere?'':'<p>'+btn('Mon espace (profils, parts, sauvegarde)',()=>go('espace'),'espace.ouvrir')+'</p>'))
+}
+// Tant que cet appareil n'a pas choisi, un bandeau en haut de chaque page le demande (il résiste aux mises à jour de l'écran).
+function bandeauQui(){return '<section class="card bandeau-qui" data-point="cuisine.espace.choix"><h3>👋 Qui utilise cet appareil ?</h3><p>Chaque appareil garde son propre choix.</p><div class="row profils-choix">'+rows('profils').map(p=>btn(p.nom,()=>change(()=>put('reglages',{...cfg(),profil:p.id,choisi:true},cfg().id)),'espace.choix')).join('')+btn('＋ Mon prénom',()=>quiUtilise(true),'espace.ajouter')+'</div></section>'}
 $('pointMenu').onclick=()=>feedback('navigation.menu','Menu et en-tête') // MONIA V0.16
 $('chercher').onclick=()=>rechercher() // MONIA V0.21 : 🔍 Rechercher une recette (kitchen.js)
 $('inspirer').onclick=()=>{try{inspiration()}catch(err){alert(err.message)}} // MONIA V0.22 : ✨ mode Inspiration (inspiration.js)
 function render(){
- $('modal').close();actions=[];$('profile').textContent=(find('profils',profil())?.nom||'Maison')+' · '+cfg().parts+' pers.'
+ $('modal').close();actions=[];$('profile').textContent='👤 '+(find('profils',profil())?.nom||'Maison')+' · '+cfg().parts+' pers.'
  $('nav').innerHTML=Object.entries(pages).map(([k,t])=>btn(t,()=>go(k),k+'.ouvrir',page===k?'active':'')).join('')
- $('view').innerHTML=title(pages[page],page+'.ecran','h2')+({menus,recettes,evaluations,placards,courses,tickets:()=>typeof ticketsPage==='function'?ticketsPage():'',documents,vrac,retours,espace})[page]()
+ $('view').innerHTML=(cfg().choisi?'':bandeauQui())+title(pages[page],page+'.ecran','h2')+({menus,recettes,evaluations,placards,courses,tickets:()=>typeof ticketsPage==='function'?ticketsPage():'',documents,vrac,retours,espace})[page]()
  marque();if(page==='evaluations')lierEvaluations() // MONIA V0.21 : Kitchen by…, thème du profil
 }
 const iso=d=>d.toLocaleDateString('sv-SE')
@@ -60,11 +67,37 @@ function proposal(){
 function menus(){return '<section class=hero>'+title('À table cette semaine','menus.semaine')+'<p>Choisis un repas ou complète les cases libres.</p>'+btn('Proposer un menu',proposal,'menus.proposer','primary')+' '+btn('Voir les courses',()=>go('courses'),'courses.ouvrir')+'</section>'+period()+'<div class=grid>'+week().map(d=>card(dateLabel(d),'menus.jour',['Midi','Soir'].map(t=>{let m=plan(d,t),r=find('recettes',m?.recette);return btn(t+' · '+(r?r.nom+' × '+m.parts:'＋ Choisir'),()=>r?detail(r,m):pick(d,t),'menus.creneau','wide')}).join(''))).join('')+'</div>'}
 function pick(d,t){show(dateLabel(d)+' · '+t,'menus.choix',rows('recettes').map(r=>btn(r.nom,()=>change(()=>addPlan(d,t,r.id,cfg().parts)),'menus.ajouter','wide')).join(''))}
 const note=r=>rows('notes').find(x=>x.profil===profil()&&x.recette===r.id)
-// MONIA V0.32 (premier point orange du propriétaire, 19/12 : « c'est une recette pour le petit-déjeuner ») : le moment de chaque recette
+// MONIA V0.32 (premier point orange de la 2e utilisatrice, 19/12 : « c'est une recette pour le petit-déjeuner ») : le moment de chaque recette
 const MOMENTS=[['petit-dejeuner','☀️ Petit-déjeuner'],['repas','🍽️ Repas'],['gouter','🍪 Goûter'],['dessert','🍰 Dessert'],['apero','🥂 Apéritif']]
 let filtreMoment=''
 const badgesMoments=r=>(r.moments||[]).map(m=>(MOMENTS.find(x=>x[0]===m)||[0,''])[1]).filter(Boolean).map(l=>'<span class="badge-moment">'+esc(l)+'</span>').join('')
 function choixMoment(r){const a=new Set(r.moments||[]);return card('C’est pour…','recettes.moment','<div class="row moments">'+MOMENTS.map(([id,l])=>btn((a.has(id)?'✓ ':'')+l,()=>{const n=new Set(find('recettes',r.id).moments||[]);n.has(id)?n.delete(id):n.add(id);change(()=>put('recettes',{...find('recettes',r.id),moments:MOMENTS.map(x=>x[0]).filter(x=>n.has(x))},r.id));detail(find('recettes',r.id))},'recettes.moment',a.has(id)?'primary':'')).join('')+'</div><small>Plusieurs choix possibles. Sert à trier les recettes (onglet Recettes).</small>')}
+// MONIA V0.32 (demande du propriétaire du 19/12 : « sur chaque recette, pouvoir soit la supprimer, soit la modifier »)
+function modifier(id){
+ const r=find('recettes',id);if(!r)return
+ const IK=globalThis.ImportKitchen
+ const texteIng=IK&&IK.texteIngredients?IK.texteIngredients(r.ingredients):r.ingredients.map(i=>i.nom+' '+i.q+' '+i.unite).join('\n')
+ show('✏️ Modifier « '+r.nom+' »','recettes.modifier',field('Nom','modNom',r.nom,'text','required')+'<div class=row>'+field('Minutes','modMin',r.minutes||'','number','min=0')+field('Parts','modParts',r.parts,'number','min=1 max=100 required')+'</div>'+area('Ingrédients · un par ligne, ex. farine 200 g · œufs 3 pc','modIng',texteIng)+'<small>Unités : g, ml ou pc (pièce).</small>'+area('Étapes','modEtapes',r.etapes)+btn('✅ Enregistrer',()=>{
+  const nom=val('modNom'),parts=+val('modParts'),minutes=+val('modMin')||0
+  if(!nom)throw Error('Donne un nom à la recette.')
+  if(!(parts>=1))throw Error('Indique le nombre de parts.')
+  const ingredients=IK&&IK.lireIngredients?IK.lireIngredients($('modIng').value):$('modIng').value.split('\n').filter(l=>l.trim()).map(l=>{let i=ingredient(l);if(!i)throw Error('À vérifier · '+l);return {nom:i[0],q:i[1],unite:i[2]}})
+  if(!ingredients.length)throw Error('Ajoute au moins un ingrédient.')
+  const x={...find('recettes',id),nom,parts,minutes,ingredients,etapes:$('modEtapes').value.trim()}
+  delete x.id;delete x.creeLe;delete x.majLe
+  verifier('recettes',{...x,id:'re_essai',creeLe:now(),majLe:now()})
+  change(()=>put('recettes',x,id))
+  $('status').textContent='✓ Recette modifiée.'
+  detail(find('recettes',id))
+ },'recettes.modifier','primary'))
+}
+function supprimer(id){
+ const r=find('recettes',id);if(!r)return
+ const aVenir=rows('menus').filter(m=>m.recette===id&&m.date>=iso(new Date()))
+ if(!confirm('Supprimer « '+r.nom+' » ?\nElle disparaît aussi des autres téléphones'+(aVenir.length?' et des '+aVenir.length+' repas prévus':'')+'. Ses évaluations passées restent.'))return
+ change(()=>{aVenir.forEach(m=>del('menus',m.id));del('recettes',id)})
+ $('status').textContent='✓ Recette supprimée.'
+}
 function recettes(){
  const match=r=>quantites(r,cfg().parts).filter(i=>rows('placards').some(a=>cle(a)===cle(i)&&a.q>=i.q)).length
  const filtres='<div class="row filtres-moments">'+[['','Toutes']].concat(MOMENTS).map(([id,l])=>btn(l,()=>{filtreMoment=id;render()},'recettes.filtre',filtreMoment===id?'primary':'')).join('')+'</div>'
@@ -75,7 +108,7 @@ const ligneIng=i=>globalThis.ImportKitchen?ImportKitchen.htmlIngredient(i,esc):e
 function detail(r,m,n=m?.parts||(r.statut?r.parts:cfg().parts)){ // MONIA V0.28 : une fiche à vérifier s'ouvre avec SES parts, pour comparer avec l'original
  const q=quantitesFiche(r,n),txt=r.nom+' · '+n+' pers.\n'+q.map(i=>i.nom+' '+i.q+' '+i.unite).join('\n')+'\n'+r.etapes
  let v=rows('votes').find(x=>x.recette===r.id&&x.profil===profil())
- show(r.nom,'recettes.detail',(globalThis.ImportKitchenUI?ImportKitchenUI.entete(r):'')+visuel(r)+ligneSynthese(r)+'<div class=row>'+btn('− 1',()=>detail(r,m,Math.max(1,n-1)),'recettes.moins')+'<b>'+n+' pers. · '+r.minutes+' min</b>'+btn('+ 1',()=>detail(r,m,Math.min(20,n+1)),'recettes.plus')+'</div><ul>'+q.map(i=>'<li>'+ligneIng(i)+'</li>').join('')+'</ul><p>'+esc(r.etapes).replaceAll('\n','<br>')+'</p><div class="row">'+btn('⭐ Évaluer',()=>evaluer(r),'evaluations.evaluer')+btn('📷 Photo du plat',()=>photoPlat(r),'recettes.photo')+btn('Fréquence au menu',()=>rating(r),'notes.ouvrir')+btn(v?'♥ Retirer':'♡ Voter',()=>change(()=>v?del('votes',v.id):put('votes',{recette:r.id,profil:profil()})),'recettes.vote')+btn('Copier pour analyse',()=>copy(txt),'recettes.copier')+btn('Exporter la recette',()=>download(exporter({...vide(),recettes:[r]},now())),'recettes.export')+'</div>'+choixMoment(r)+card('Au menu','menus.affecter',m?btn('Préparé · déduire le stock',()=>cook(m,r,n),'menus.preparer','primary')+btn('Retirer du menu',()=>change(()=>del('menus',m.id)),'menus.enlever')+btn('Valider les parts',()=>change(()=>put('menus',{...m,parts:n},m.id)),'menus.parts'):'<label>Créneau<select id=slot>'+week().flatMap(d=>['Midi','Soir'].map(t=>'<option value="'+d+' '+t+'">'+dateLabel(d)+' '+t+(plan(d,t)?' · occupé':'')+'</option>')).join('')+'</select></label>'+btn('Planifier',()=>{let [d,t]=val('slot').split(' ');if(!plan(d,t)||confirm('Remplacer ce repas ?'))change(()=>addPlan(d,t,r.id,n))},'menus.ajouter','primary')))
+ show(r.nom,'recettes.detail',(globalThis.ImportKitchenUI?ImportKitchenUI.entete(r):'')+visuel(r)+ligneSynthese(r)+'<div class=row>'+btn('− 1',()=>detail(r,m,Math.max(1,n-1)),'recettes.moins')+'<b>'+n+' pers. · '+r.minutes+' min</b>'+btn('+ 1',()=>detail(r,m,Math.min(20,n+1)),'recettes.plus')+'</div><ul>'+q.map(i=>'<li>'+ligneIng(i)+'</li>').join('')+'</ul><p>'+esc(r.etapes).replaceAll('\n','<br>')+'</p><div class="row">'+btn('⭐ Évaluer',()=>evaluer(r),'evaluations.evaluer')+btn('📷 Photo du plat',()=>photoPlat(r),'recettes.photo')+btn('Fréquence au menu',()=>rating(r),'notes.ouvrir')+btn(v?'♥ Retirer':'♡ Voter',()=>change(()=>v?del('votes',v.id):put('votes',{recette:r.id,profil:profil()})),'recettes.vote')+btn('Copier pour analyse',()=>copy(txt),'recettes.copier')+btn('Exporter la recette',()=>download(exporter({...vide(),recettes:[r]},now())),'recettes.export')+'</div><div class="row actions-recette">'+btn('✏️ Modifier la recette',()=>modifier(r.id),'recettes.modifier')+btn('🗑️ Supprimer la recette',()=>supprimer(r.id),'recettes.supprimer','danger')+'</div>'+choixMoment(r)+card('Au menu','menus.affecter',m?btn('Préparé · déduire le stock',()=>cook(m,r,n),'menus.preparer','primary')+btn('Retirer du menu',()=>change(()=>del('menus',m.id)),'menus.enlever')+btn('Valider les parts',()=>change(()=>put('menus',{...m,parts:n},m.id)),'menus.parts'):'<label>Créneau<select id=slot>'+week().flatMap(d=>['Midi','Soir'].map(t=>'<option value="'+d+' '+t+'">'+dateLabel(d)+' '+t+(plan(d,t)?' · occupé':'')+'</option>')).join('')+'</select></label>'+btn('Planifier',()=>{let [d,t]=val('slot').split(' ');if(!plan(d,t)||confirm('Remplacer ce repas ?'))change(()=>addPlan(d,t,r.id,n))},'menus.ajouter','primary')))
 }
 function cook(m,r,n){if(confirm('Déduire les quantités disponibles et compter ce repas aujourd’hui ?'))change(()=>{for(let i of quantites(r,n))stock(i,-i.q);put('historique',{recette:r.id,parts:n,date:iso(new Date()),repas:m.repas});del('menus',m.id)})}
 function rating(r){
@@ -139,7 +172,7 @@ function feedbackLocal(p,t){show('Améliorer cet endroit','retours.saisie','<p>'
 function retours(){if(globalThis.KitchenPoints)return KitchenPoints.page() // MONIA V0.29.1
  return (pont()?'<p>Dans MONIA, chaque point orange part dans le Centre des points orange du Poste de pilotage. Ici ne restent que les avis notés avant l’intégration.</p>':'<p>Les points orange recueillent les idées sur cet appareil.</p>')+rows('retours').slice().reverse().map(x=>card(x.titre,'retours.avis','<small>'+esc(x.point)+' · '+esc(x.note)+'/10</small><p>'+esc(x.texte)+'</p>'+btn(x.traite?'Rouvrir':'Marquer traité',()=>change(()=>put('retours',{...x,traite:!x.traite},x.id)),'retours.traiter'))).join('')}
 function download(data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='Cuisine-'+iso(new Date())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
-function espace(){return carteIdentite()+card('Table familiale','espace.profils','<p>Les profils partagent les données sur cet appareil.</p>'+rows('profils').map(p=>btn(p.nom,()=>change(()=>put('reglages',{...cfg(),profil:p.id},cfg().id)),'espace.choix',profil()===p.id?'primary':'')).join(' ')+field('Nouveau pseudo','pseudo')+btn('Ajouter',()=>{if(val('pseudo'))change(()=>put('profils',{nom:val('pseudo')}))},'espace.ajouter')+field('Parts par défaut','count',cfg().parts,'number','required min=1 max=20')+btn('Valider les parts',()=>{if($('count').reportValidity())change(()=>put('reglages',{...cfg(),parts:+val('count')},cfg().id))},'espace.parts'))+card('Sauvegarde privée','espace.sauvegarde','<p>Le fichier contient tous les profils et documents. Conserve-le en lieu sûr.</p>'+btn('Exporter le JSON',()=>download(exporter(s,now())),'espace.export','primary')+field('Ouvrir une sauvegarde locale','json','','file','accept=".json"')+btn('Fusionner',async()=>{let f=$('json').files[0];if(!f)return;let next=fusion(s,JSON.parse(await f.text()));if(confirm('Garder les éléments les plus récents pour chaque identifiant ?'))change(()=>{s=next})},'espace.import'))}
+function espace(){return carteIdentite()+card('Table familiale','espace.profils','<p>Les profils sont communs à tous les appareils reliés ; la personne choisie, elle, reste propre à chaque appareil.</p>'+rows('profils').map(p=>btn(p.nom,()=>change(()=>put('reglages',{...cfg(),profil:p.id,choisi:true},cfg().id)),'espace.choix',profil()===p.id?'primary':'')).join(' ')+field('Nouveau pseudo','pseudo')+btn('Ajouter',()=>{if(val('pseudo'))change(()=>put('profils',{nom:val('pseudo')}))},'espace.ajouter')+field('Parts par défaut','count',cfg().parts,'number','required min=1 max=20')+btn('Valider les parts',()=>{if($('count').reportValidity())change(()=>put('reglages',{...cfg(),parts:+val('count')},cfg().id))},'espace.parts'))+card('Sauvegarde privée','espace.sauvegarde','<p>Le fichier contient tous les profils et documents. Conserve-le en lieu sûr.</p>'+btn('Exporter le JSON',()=>download(exporter(s,now())),'espace.export','primary')+field('Ouvrir une sauvegarde locale','json','','file','accept=".json"')+btn('Fusionner',async()=>{let f=$('json').files[0];if(!f)return;let next=fusion(s,JSON.parse(await f.text()));if(confirm('Garder les éléments les plus récents pour chaque identifiant ?'))change(()=>{s=next})},'espace.import'))}
 render()
 if(location.protocol==='https:'&&window.top===window){ // MONIA V0.16 : pas de second cache hors ligne quand l'appli est dans MONIA
  const link=document.createElement('link');link.rel='manifest';link.href='manifest.webmanifest';document.head.append(link)

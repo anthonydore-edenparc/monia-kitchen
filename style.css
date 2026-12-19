@@ -233,3 +233,11 @@ button.point:hover::after,button.point:focus-visible::after{transform:scale(1.25
 .filtres-moments{flex-wrap:wrap;gap:6px;margin:10px 0 4px}
 .filtres-moments button{min-height:36px;padding:4px 12px;font-size:14px}
 .moments{flex-wrap:wrap;gap:6px}
+
+/* V0.32 : modifier / supprimer une recette ; choix de la personne sur cet appareil */
+.actions-recette{flex-wrap:wrap;gap:6px;margin:8px 0}
+button.danger{border-color:#c0392b;color:#c0392b}
+.profils-choix{flex-wrap:wrap;gap:8px;margin:10px 0}
+.profils-choix button{min-height:48px;padding:6px 16px;font-size:17px}
+.bandeau-qui{border:2px solid var(--or,#d4b062)}
+.bandeau-qui h3{margin:0 0 4px}
