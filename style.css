@@ -213,3 +213,4 @@ dialog.original-vue{width:min(98%,900px);max-height:96dvh;padding:12px}
 .pt-bandeau button{background:#fff;color:#1a1a1a;border:none;white-space:nowrap;flex:none}
 html[data-monia-test=non] .pt-mini{display:none}
 .cible-signalee{outline:3px solid #F08A4B;outline-offset:3px;border-radius:10px}
+.ticket-crayon{min-width:34px;min-height:34px;padding:2px 6px;margin-right:6px;float:left;font-size:14px}

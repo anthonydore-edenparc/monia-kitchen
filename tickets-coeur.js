@@ -137,7 +137,13 @@
   }
   // Une contenance tapée à la main (« 500 g », « 1 l », « 75 cl », « 6 ») vers g / ml / pc.
   T.contenance = function (s) {
-    const m = String(s || '').trim().toLowerCase().replace(',', '.').match(/^(\d+(?:\.\d+)?)\s*(kg|g|gr|l|cl|ml|pc|pcs|pièces?|pieces?)?$/)
+    const brut = String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')
+    // V0.29.2 : « pièce », « à la pièce », « unité » sans chiffre = 1 pièce ; « au kilo », « vrac » = rien à garder (le poids vient du ticket).
+    if (/^(à |a )?(la )?(pi[eè]ces?|pcs?|unit[ée]s?)$/.test(brut)) return { quantite: 1, unite: 'pc' }
+    if (/^(au |le )?(kilo|kg|poids|vrac)$/.test(brut)) return { vide: true }
+    const lot = brut.match(/^(?:lot de |x ?)(\d{1,3})$/)
+    if (lot) return +lot[1] > 0 ? { quantite: +lot[1], unite: 'pc' } : null
+    const m = brut.replace(',', '.').match(/^(\d+(?:\.\d+)?)\s*(kg|g|gr|l|cl|ml|pc|pcs|pièces?|pieces?)?$/)
     if (!m) return null
     const v = parseFloat(m[1]), u = m[2] || 'pc'
     if (!(v > 0)) return null

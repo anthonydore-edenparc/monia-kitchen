@@ -75,7 +75,7 @@
       '<p><small>' + (TELEPHONE ? 'Juste après les courses : 📷 photo du ticket. Ou le ticket PDF de l’appli du magasin : « Partager » puis « Kitchen ».' : 'Choisis un ou plusieurs tickets PDF téléchargés depuis ton compte du magasin. Ils sont lus ici, sans Internet.') + '</small></p>') +
       (av.length ? '<p class="import-compte">⚠️ ' + av.length + ' ticket' + (av.length > 1 ? 's' : '') + ' en photo à vérifier</p>' : '') +
       (ranger.length ? '<p class="import-compte">📦 ' + ranger.length + ' ticket' + (ranger.length > 1 ? 's' : '') + ' récent' + (ranger.length > 1 ? 's' : '') + ' à ranger dans les stocks</p>' : '') +
-      (l.length ? '<div class=row>' + btn('🏷️ Noms des produits' + (n ? ' (' + n + ' à nommer)' : ''), () => ouvrirNoms(), 'tickets.noms', n ? 'primary' : '') + ' ' + btn('💶 Prix des produits', ouvrirPrix, 'tickets.prix') + '</div>' : '') +
+      (l.length ? '<div class=row>' + btn('🏷️ Noms des produits' + (n ? ' (' + n + ' à nommer)' : ''), () => ouvrirNoms(), 'tickets.noms', n ? 'primary' : '') + ' ' + btn('💶 Prix des produits', ouvrirPrix, 'tickets.prix') + (rows('libelles').length ? ' ' + btn('✏️ Modifier un nom', ouvrirModifier, 'tickets.renommer') : '') + '</div>' : '') +
       depenses(l) +
       card('Mes tickets', 'tickets.liste', l.length
         ? (toutVoir ? l : l.slice(0, 20)).map((t) => ligneTicket(t)).join('') + (l.length > 20 && !toutVoir ? btn('Voir les ' + l.length + ' tickets', () => { toutVoir = true; render() }, 'tickets.liste') : '')
@@ -116,7 +116,7 @@
       (enCours ? '<p>⏳ Lecture en cours… Tu peux fermer, le ticket se remplira tout seul.</p>' : '') +
       (t.statut === 'a-verifier' && t.articles.length ? '<p class="import-alerte">⚠️ Lu par l’IA : compare avec l’original (lignes ⚠️ surtout), puis « J’ai vérifié ».</p>' : '') +
       controle +
-      (t.articles.length ? '<table class="ticket-table"><tbody>' + t.articles.map((a) => '<tr><td>' + nomHtml(a.l, N) + (a.q != null ? '<br><small>' + esc(quantite(a)) + '</small>' : '') + '</td><td class="num">' + (a.doute ? '<span title="chiffre douteux">⚠️</span> ' : '') + euros(a.p) + '</td></tr>').join('') +
+      (t.articles.length ? '<table class="ticket-table"><tbody>' + t.articles.map((a) => '<tr><td>' + btn('✏️', () => unNom(a.l, () => detail(id)), 'tickets.renommer', 'ticket-crayon') + nomHtml(a.l, N) + (a.q != null ? '<br><small>' + esc(quantite(a)) + '</small>' : '') + '</td><td class="num">' + (a.doute ? '<span title="chiffre douteux">⚠️</span> ' : '') + euros(a.p) + '</td></tr>').join('') +
         t.remises.map((r) => '<tr class="ticket-remise"><td>' + esc(r.l) + '</td><td class="num">' + euros(r.p) + '</td></tr>').join('') +
         '<tr class="ticket-somme"><td>Total payé</td><td class="num">' + euros(t.total) + '</td></tr></tbody></table>' : '') +
       '<div class=row>' +
@@ -320,7 +320,7 @@
         const p = propositions.get(lib) || {}
         const q = p.contenance || T.quantiteDansLibelle(lib)
         return '<fieldset class="ticket-nom"><legend>' + esc(lib) + ' <small>· ' + n + ' ticket' + (n > 1 ? 's' : '') + (p.ia ? ' · ✨ proposé par Gemini' : '') + '</small></legend>' +
-          field('Nom', 'nomP' + i, p.nom || T.nomSimple(lib)) + field('Contenance (facultatif)', 'conP' + i, T.texteContenance(q), 'text', 'placeholder="500 g, 1 l, 6…"') +
+          field('Nom', 'nomP' + i, p.nom || T.nomSimple(lib)) + field('Contenance (facultatif)', 'conP' + i, T.texteContenance(q), 'text', 'placeholder="500 g, 1 l, 6, pièce…"') +
           '<label class="ticket-case"><input type=checkbox id="ignP' + i + '"' + (p.aliment === false ? ' checked' : '') + '> Pas pour la cuisine (hygiène, maison…)</label></fieldset>'
       }).join('') +
       '<div class=row>' + btn('✓ Valider ces ' + lot.length + ' noms', () => {
@@ -328,7 +328,7 @@
           const nom = val('nomP' + i), c = val('conP' + i)
           if (!nom) throw new Error('Il manque un nom pour « ' + lib + ' ».')
           const x = { libelle: lib, nom: nom.slice(0, 80) }
-          if (c) { const q = T.contenance(c); if (!q) throw new Error('Contenance non comprise pour « ' + nom + ' » : exemple 500 g, 1 l ou 6.'); x.quantite = q.quantite; x.unite = q.unite }
+          if (c) { const q = T.contenance(c); if (!q) throw new Error('Contenance non comprise pour « ' + nom + ' » : exemple 500 g, 1 l, 6 ou pièce.'); if (!q.vide) { x.quantite = q.quantite; x.unite = q.unite } }
           if ($('ignP' + i).checked) x.ignore = true
           return x
         })
@@ -351,7 +351,7 @@
       const l = rep.resultat && Array.isArray(rep.resultat.noms) ? rep.resultat.noms : []
       for (const x of l.slice(0, 80)) {
         if (!x || typeof x.libelle !== 'string' || typeof x.nom !== 'string' || !paquet.includes(x.libelle)) continue
-        const c = x.contenance && T.contenance(x.contenance.quantite + ' ' + (x.contenance.unite || ''))
+        const c0 = x.contenance && T.contenance(x.contenance.quantite + ' ' + (x.contenance.unite || '')), c = c0 && !c0.vide ? c0 : null
         propositions.set(x.libelle, { nom: x.nom.trim().slice(0, 80), contenance: c || null, aliment: x.aliment !== false, ia: true })
       }
       faits += paquet.length
@@ -361,23 +361,30 @@
     if (erreur) alert(erreur + (faits ? ' (' + faits + ' noms déjà proposés)' : ''))
     ouvrirNoms(seulement)
   }
-  function gardes () {
+  function ouvrirModifier () { show('✏️ Modifier le nom d’un produit', 'tickets.renommer', gardes(ouvrirModifier, true)) }
+  function gardes (retour, ouvert) {
     const l = rows('libelles').slice().sort((a, b) => a.nom.localeCompare(b.nom))
     if (!l.length) return ''
-    return '<details><summary>Noms déjà gardés (' + l.length + ')</summary>' + l.map((x) => '<div class="ticket-ligne"><span>' + nomHtml(x.libelle, new Map([[x.libelle, x]])) + (x.quantite ? ' <small>· ' + esc(T.texteContenance(x)) + '</small>' : '') + '</span>' + btn('✏️', () => unNom(x.libelle), 'tickets.noms') + '</div>').join('') + '</details>'
+    setTimeout(() => { const c = $('tkNomsCherche'); if (c) c.oninput = () => { const q = c.value.trim().toLowerCase(); document.querySelectorAll('#modal .ticket-garde').forEach((d) => { d.hidden = !!q && !d.dataset.cherche.includes(q) }) } }, 0)
+    return '<details class="ticket-gardes"' + (ouvert ? ' open' : '') + '><summary>Noms déjà gardés (' + l.length + ') : les modifier</summary>' +
+      field('Chercher un nom', 'tkNomsCherche', '', 'search', 'placeholder="pomelo, beurre…"') +
+      l.map((x) => '<div class="ticket-ligne ticket-garde" data-cherche="' + esc((x.nom + ' ' + x.libelle).toLowerCase()) + '"><span>' + nomHtml(x.libelle, new Map([[x.libelle, x]])) + (x.quantite ? ' <small>· ' + esc(T.texteContenance(x)) + '</small>' : '') + '</span>' + btn('✏️ Modifier', () => unNom(x.libelle, retour || (() => ouvrirNoms())), 'tickets.renommer') + '</div>').join('') + '</details>'
   }
-  function unNom (l) {
+  function unNom (l, retour) {
     const x = noms().get(l) || { libelle: l, nom: T.nomSimple(l) }
-    show('🏷️ ' + l, 'tickets.noms',
-      field('Nom', 'unNom', x.nom) + field('Contenance (facultatif)', 'unCon', T.texteContenance(x), 'text', 'placeholder="500 g, 1 l, 6…"') +
+    show('🏷️ Nom du produit', 'tickets.noms',
+      '<p><small>Sur le ticket : <b>' + esc(l) + '</b>. Le nom que tu choisis remplace ce libellé partout dans Kitchen (prix, stocks, tickets).</small></p>' +
+      field('Nom', 'unNom', x.nom) + field('Contenance (facultatif)', 'unCon', T.texteContenance(x), 'text', 'placeholder="500 g, 1 l, 6, pièce…"') +
       '<label class="ticket-case"><input type=checkbox id=unIgn' + (x.ignore ? ' checked' : '') + '> Pas pour la cuisine (hygiène, maison…)</label>' +
       btn('Garder', () => {
         if (!val('unNom')) throw new Error('Il manque le nom.')
         const y = { libelle: l, nom: val('unNom').slice(0, 80) }
-        if (val('unCon')) { const q = T.contenance(val('unCon')); if (!q) throw new Error('Contenance non comprise : exemple 500 g, 1 l ou 6.'); y.quantite = q.quantite; y.unite = q.unite }
+        if (val('unCon')) { const q = T.contenance(val('unCon')); if (!q) throw new Error('Contenance non comprise : exemple 500 g, 1 l, 6 ou pièce.'); if (!q.vide) { y.quantite = q.quantite; y.unite = q.unite } }
         if ($('unIgn').checked) y.ignore = true
         change(() => put('libelles', y, T.idLibelle(l)))
-      }, 'tickets.noms', 'primary'))
+        $('status').textContent = '✓ Nom gardé : ' + y.nom
+        if (typeof retour === 'function') retour(); else $('modal').close()
+      }, 'tickets.noms', 'primary') + (typeof retour === 'function' ? ' ' + btn('Retour', retour, 'tickets.noms') : ''))
   }
 
   /* ---------- Ranger les achats dans les stocks : Kitchen propose, une personne valide ---------- */
@@ -418,7 +425,7 @@
         const evo = x.fois > 1 && x.premier ? Math.round((x.dernier - x.premier) / x.premier * 100) : 0
         const fleche = evo > 0 ? ' <span class="ticket-hausse">↗ +' + evo + ' %</span>' : evo < 0 ? ' <span class="ticket-baisse">↘ ' + evo + ' %</span>' : ''
         return '<details class="ticket-prix" data-cherche="' + esc((nomDe(x.libelle) + ' ' + x.libelle).toLowerCase()) + '"><summary><b>' + esc(nomDe(x.libelle)) + '</b> · ' + euros(x.dernier) + (x.parKg ? '/kg' : '') + fleche + '<br><small>' + esc(x.libelle) + ' · acheté ' + x.fois + ' fois · de ' + euros(x.min) + ' à ' + euros(x.max) + '</small></summary>' +
-          '<ul>' + x.releves.slice(-12).reverse().map((r) => '<li>' + esc(jour(r.date, true)) + ' : ' + euros(r.prix) + (x.parKg ? '/kg' : '') + '</li>').join('') + '</ul>' + btn('✏️ Nom du produit', () => unNom(x.libelle), 'tickets.noms') + '</details>'
+          '<ul>' + x.releves.slice(-12).reverse().map((r) => '<li>' + esc(jour(r.date, true)) + ' : ' + euros(r.prix) + (x.parKg ? '/kg' : '') + '</li>').join('') + '</ul>' + btn('✏️ Nom du produit', () => unNom(x.libelle, ouvrirPrix), 'tickets.renommer') + '</details>'
       }).join('') + '</div>' + (!l.length ? '<p>Pas encore de prix : ajoute des tickets.</p>' : ''))
     $('tkCherche').oninput = () => {
       const q = $('tkCherche').value.trim().toLowerCase()
@@ -439,5 +446,5 @@
 
   /* ---------- Branchements ---------- */
   document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ticketsPdf') { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) recevoirPdf(f) } })
-  globalThis.TicketsKitchenUI = { recevoirPdf, ouvrirPhoto, ouvrirNoms, ouvrirStocks, ouvrirPrix, detail, lirePhoto, envois, CONSIGNE_TICKET, CONSIGNE_NOMS }
+  globalThis.TicketsKitchenUI = { ouvrirModifier, unNom, recevoirPdf, ouvrirPhoto, ouvrirNoms, ouvrirStocks, ouvrirPrix, detail, lirePhoto, envois, CONSIGNE_TICKET, CONSIGNE_NOMS }
 })()
