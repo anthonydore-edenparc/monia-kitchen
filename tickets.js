@@ -446,5 +446,24 @@
 
   /* ---------- Branchements ---------- */
   document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ticketsPdf') { const f = Array.from(e.target.files || []); e.target.value = ''; if (f.length) recevoirPdf(f) } })
+  /* V0.31 (point orange du 19/12 : « que le propriétaire puisse prendre en photo un ticket très rapidement depuis la page
+     d'accueil ») : 📷 dans l'en-tête, sur le téléphone. Un toucher ouvre l'appareil photo ; la photo arrive directement
+     dans « Ticket en photo », prête pour « 🧾 Lire le ticket » (ou une 2e photo pour un long ticket). */
+  function photoRapide () {
+    const l = $('photoRapide'), i = $('photoRapideInput')
+    if (!l || !i || !TELEPHONE) return
+    l.hidden = false
+    i.onchange = async () => {
+      const fichiers = Array.from(i.files || []).filter((f) => /^image\//.test(f.type))
+      i.value = ''
+      if (!fichiers.length) return
+      $('status').textContent = '⏳ Préparation de la photo…'
+      const images = []
+      for (const f of fichiers.slice(0, 6)) { try { images.push(await preparerImage(f)) } catch (e) { alert(e.message) } }
+      $('status').textContent = ''
+      if (images.length) ouvrirPhoto((brouillon.length && $('modal').open ? brouillon : []).concat(images).slice(0, 6))
+    }
+  }
+  photoRapide()
   globalThis.TicketsKitchenUI = { ouvrirModifier, unNom, recevoirPdf, ouvrirPhoto, ouvrirNoms, ouvrirStocks, ouvrirPrix, detail, lirePhoto, envois, CONSIGNE_TICKET, CONSIGNE_NOMS }
 })()
