@@ -123,6 +123,42 @@
       return { data, l, h, floue: floue(img) }
     } finally { URL.revokeObjectURL(url) }
   }
+  /* V0.35 (point orange du 21/12 : « partager une vidéo Instagram et en faire une recette ») — BÊTA : une vidéo
+     téléchargée (Instagram › Partager › Télécharger, si l'auteur le permet) devient 8 images prises à intervalles
+     réguliers, sur le téléphone. Ensuite, lecture normale comme des captures d'écran : seul le TEXTE affiché à l'écran
+     peut être lu, pas les paroles. La vidéo elle-même ne part nulle part et n'est pas gardée. */
+  async function imagesDeVideo (fichier, combien = 8) {
+    const url = URL.createObjectURL(fichier)
+    const v = document.createElement('video')
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
+    const attendre = (ev, ms) => new Promise((ok, ko) => { const t = setTimeout(() => ko(new Error('La vidéo ne s’ouvre pas sur ce téléphone.')), ms); v.addEventListener(ev, () => { clearTimeout(t); ok() }, { once: true }); v.addEventListener('error', () => { clearTimeout(t); ko(new Error('Ce format de vidéo n’est pas lisible ici.')) }, { once: true }) })
+    try {
+      await attendre('loadeddata', 20000)
+      const d = isFinite(v.duration) && v.duration > 0 ? Math.min(v.duration, 600) : 0
+      if (!d || !v.videoWidth) throw new Error('Cette vidéo ne peut pas être découpée en images.')
+      const f = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight))
+      const l = Math.max(1, Math.round(v.videoWidth * f)), h = Math.max(1, Math.round(v.videoHeight * f))
+      const c = document.createElement('canvas'); c.width = l; c.height = h
+      const g = c.getContext('2d'), sortie = []
+      for (let i = 0; i < combien; i++) {
+        v.currentTime = d * (i + 0.5) / combien
+        await attendre('seeked', 8000)
+        g.drawImage(v, 0, 0, l, h)
+        sortie.push({ data: c.toDataURL('image/jpeg', 0.8), l, h, floue: false, video: true })
+      }
+      return sortie
+    } finally { v.removeAttribute('src'); try { v.load() } catch (e) { /* rien */ } URL.revokeObjectURL(url) }
+  }
+  async function videoVersBrouillon (fichier) {
+    $('status').textContent = '⏳ Je découpe la vidéo en images…'
+    try {
+      const l = await imagesDeVideo(fichier, 8)
+      brouillon.images = brouillon.images.concat(l).slice(0, 12)
+      brouillon.type = 'capture'; brouillon.video = true
+      $('status').textContent = '🎬 ' + l.length + ' images tirées de la vidéo (bêta) : retire celles qui ne montrent pas la recette.'
+    } catch (e) { $('status').textContent = ''; alert(e.message || 'La vidéo n’a pas pu être découpée.') }
+  }
+
   /* Netteté approximative (variance du laplacien sur une petite copie en gris) : un avertissement, jamais un refus. */
   function floue (img) {
     try {
@@ -167,6 +203,7 @@
     const titre = job.type === 'plat' ? 'Plat goûté (lecture…)' : job.type === 'site' ? 'Recette de ' + (hote || 'un site') + ' (lecture…)' : job.type === 'instagram' ? 'Recette Instagram (lecture…)' : 'Recette en photo (lecture…)'
     const neuve = { nom: titre, minutes: 0, parts: (cfg() && cfg().parts) || 4, ingredients: [], etapes: '', statut: 'a-completer', origine }
     if (job.commentaire) neuve.commentaire = String(job.commentaire).slice(0, 1000)   // V0.34.1
+    if (job.notes) Object.assign(neuve, job.notes)   // V0.35 : facilité, rapidité
     const r = put('recettes', neuve)
     page = 'recettes'
     change(() => {})
@@ -279,38 +316,64 @@
   }
   const avecAccord = (suite) => (accord() ? suite() : demanderAccord(suite))
 
+  /* ---------- V0.35 : notes de facilité et de rapidité (0 à 10), dès l'ajout ---------- */
+  function notesHtml (b) {
+    const choix = (id, v) => '<select id=' + id + '><option value="">—</option>' + Array.from({ length: 11 }, (x, i) => '<option value=' + i + (String(v) === String(i) ? ' selected' : '') + '>' + i + '</option>').join('') + '</select>'
+    return '<div class="row notes-ajout"><label>👌 Facilité (0 à 10)' + choix('impFac', b.facilite) + '</label><label>⚡ Rapidité (0 à 10)' + choix('impRap', b.rapidite) + '</label></div>'
+  }
+  function notesLues (b) {
+    const n = {}, f = $('impFac') ? $('impFac').value : b.facilite, r = $('impRap') ? $('impRap').value : b.rapidite
+    if (f !== '' && f != null) n.facilite = +f
+    if (r !== '' && r != null) n.rapidite = +r
+    return Object.keys(n).length ? n : null
+  }
+  /* ---------- V0.35 : « ➕ » dans l'en-tête : toutes les façons d'ajouter une recette, en un toucher ---------- */
+  function ajoutRapide () {
+    show('➕ Ajouter une recette', 'import.rapide',
+      (TELEPHONE ? '<div class="row ajout-rapide">' + btn('📷 Photo d’une page ou d’un plat', () => ouvrirPhoto(), 'import.photo', 'primary') + btn('🔗 Depuis un site', () => ouvrirSite(), 'import.site') + '</div>' : '') +
+      '<div class="row ajout-rapide">' + btn('✍️ Écrire la recette', () => { $('modal').close(); go('recettes'); capture() }, 'recettes.ajouter') +
+      (globalThis.RechercheWebKitchen ? btn('🌐 Chercher sur Internet', () => RechercheWebKitchen.ouvrir(), 'recherche.web') : '') + '</div>' +
+      (TELEPHONE ? '<p><small>Depuis Instagram, Chrome ou la Galerie : « Partager » puis « Kitchen ». Une vidéo Instagram : « Partager » › « Télécharger » dans Instagram (si l’auteur le permet), puis partage la vidéo vers Kitchen.</small></p>' : '<p><small>Les photos et les partages se font depuis Kitchen sur le téléphone.</small></p>'))
+  }
+  if ($('ajoutRapide')) $('ajoutRapide').onclick = ajoutRapide
+
   /* ---------- Fenêtre « 📷 Recette depuis une photo » (pages de livre, captures, galerie) ---------- */
-  let brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
+  let brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '', facilite: '', rapidite: '' }
   function ouvrirPhoto (rid, recues) {
     if (!TELEPHONE) return
     if (!recues) brouillon = { images: [], lien: '', rid: rid || '', type: 'photo' }
     const cible = brouillon.rid && find('recettes', brouillon.rid)
     const vignettes = brouillon.images.map((im, i) => '<figure class="import-vignette"><img alt="Page ' + (i + 1) + '" src="' + im.data + '"><figcaption>Page ' + (i + 1) + (im.floue ? ' · ⚠ semble floue' : '') + '</figcaption>' + btn('✕ Retirer', () => { brouillon.images.splice(i, 1); ouvrirPhoto(rid, true) }, 'import.photo') + '</figure>').join('')
     show(cible ? 'Ajouter des photos à « ' + cible.nom + ' »' : '📷 Recette depuis une photo', 'import.lecture',
-      '<p>Prends la page bien à plat, avec de la lumière, sans reflet. Plusieurs pages ? Ajoute-les une par une, dans l’ordre. Pour Instagram : une capture d’écran de la recette.</p>' +
+      '<p>Prends la page bien à plat, avec de la lumière, sans reflet. Plusieurs pages ? Ajoute-les une par une, dans l’ordre. Pour Instagram : une capture d’écran de la recette, ou la vidéo téléchargée (bêta).</p>' +
+      (brouillon.video ? '<p class=import-alerte>🎬 Bêta : seul le texte écrit sur la vidéo peut être lu, pas ce qui est dit à voix haute. Si la recette n’est que parlée, recopie-la ou fais une capture de la description.</p>' : '') +
       '<div class="row import-choix"><label class="bouton primary" data-point="cuisine.import.photo">📷 Prendre une page en photo<input id=impCamera type=file accept="image/*" capture=environment hidden></label>' +
-      '<label class="bouton" data-point="cuisine.import.photo">🖼️ Choisir des captures ou des photos<input id=impGalerie type=file accept="image/*" multiple hidden></label></div>' +
+      '<label class="bouton" data-point="cuisine.import.photo">🖼️ Choisir des captures ou des photos<input id=impGalerie type=file accept="image/*" multiple hidden></label>' +
+      '<label class="bouton" data-point="cuisine.import.video">🎬 Une vidéo (bêta)<input id=impVideo type=file accept="video/*" hidden></label></div>' +
       (vignettes ? '<div class="import-vignettes">' + vignettes + '</div>' : '<p><small>Aucune page pour l’instant.</small></p>') +
       (brouillon.images.some((im) => im.floue) ? '<p class="import-alerte">⚠ Une photo semble floue : zoome dessus ; si tu n’arrives pas à lire le texte, retire-la et reprends-la.</p>' : '') +
       (cible ? '' : '<label class=champ-commentaire>💬 Ton commentaire (facultatif) : décris le plat, où tu l’as mangé, ce qui t’a plu<textarea id=impCom maxlength=1000 rows=3>' + esc(brouillon.commentaire || '') + '</textarea></label>') +
+      (cible ? '' : notesHtml(brouillon)) +   // V0.35 : facilité et rapidité, de 0 à 10
       (cible ? '' : field('Lien du post Instagram (facultatif)', 'impLien', brouillon.lien, 'url', 'placeholder="https://www.instagram.com/p/…" inputmode=url') + btn('📋 Coller le lien', async () => { try { const t = await navigator.clipboard.readText(); const u = I.lien(t); if (u) { brouillon.lien = u; $('impLien').value = u } else alert('Pas de lien dans le presse-papiers.') } catch (e) { alert('Colle le lien à la main (appui long dans la case).') } }, 'import.photo')) +
-      '<div class=row>' + btn('📖 Lire la recette', () => {
+      '<div class=row>' + btn('✅ Ajouter la recette', () => {
         if (!brouillon.images.length) throw new Error('Ajoute d’abord au moins une photo ou une capture.')
         const lien = $('impLien') ? val('impLien') : ''
         if (lien && !/^https?:\/\//i.test(lien)) throw new Error('Le lien doit commencer par https://')
         const b = brouillon, com = $('impCom') ? $('impCom').value.trim() : ''
-        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
+        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '', facilite: '', rapidite: '' }
         $('modal').close()
-        avecAccord(() => (b.rid ? ajouterPages(b.rid, b.images) : ajouter({ type: lien && I.estInstagram(lien) ? 'instagram' : b.type, lien: lien || undefined, images: b.images, commentaire: com })))
-      }, 'import.lire', 'primary') + (!cible && brouillon.images.length ? ' ' + btn('🍽️ C’est un plat (restaurant…)', () => {
+        avecAccord(() => (b.rid ? ajouterPages(b.rid, b.images) : ajouter({ type: lien && I.estInstagram(lien) ? 'instagram' : b.type, lien: lien || undefined, images: b.images, commentaire: com, notes: notesLues(b) })))
+      }, 'import.lire', 'primary fluo') + (!cible && brouillon.images.length ? ' ' + btn('🍽️ C’est un plat (restaurant…)', () => {
         // V0.34.1 (point orange du 20/12) : garder la photo d'un plat goûté avec un commentaire, sans lecture par l'IA
         const b = brouillon, com = $('impCom') ? $('impCom').value.trim() : ''
-        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
+        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '', facilite: '', rapidite: '' }
         $('modal').close()
-        ajouter({ type: 'plat', images: b.images.slice(0, 1), commentaire: com })
+        ajouter({ type: 'plat', images: b.images.slice(0, 1), commentaire: com, notes: notesLues(b) })
       }, 'import.plat') : '') + (globalThis.TicketsKitchenUI && !cible && brouillon.images.length ? ' ' + btn('🧾 C’est un ticket de caisse', () => { const im = brouillon.images; brouillon = { images: [], lien: '', rid: '', type: 'photo' }; $('modal').close(); go('tickets'); TicketsKitchenUI.ouvrirPhoto(im) }, 'tickets.photo') : '') + '</div>' +
       '<p><small>L’original est toujours gardé, même si la lecture échoue.</small></p>')
     const prendre = async (input) => {
+      const video = Array.from(input.files || []).find((f) => /^video\//.test(f.type))
+      if (video) { if ($('impLien')) brouillon.lien = val('impLien'); await videoVersBrouillon(video); return ouvrirPhoto(rid, true) }
       const fichiers = Array.from(input.files || []).filter((f) => /^image\//.test(f.type))
       // Des captures d'écran (PNG) ou des photos (JPEG) : seulement pour l'étiquette de l'original.
       if (input.id === 'impGalerie' && fichiers.length && !brouillon.images.length) brouillon.type = fichiers.every((f) => f.type === 'image/png') ? 'capture' : 'photo'
@@ -322,7 +385,10 @@
     }
     if ($('impCamera')) $('impCamera').onchange = (e) => prendre(e.target)
     if ($('impGalerie')) $('impGalerie').onchange = (e) => prendre(e.target)
+    if ($('impVideo')) $('impVideo').onchange = (e) => prendre(e.target)   // V0.35 : vidéo (bêta)
     if ($('impCom')) $('impCom').oninput = (e) => { brouillon.commentaire = e.target.value }   // V0.34.1 : gardé quand on ajoute une photo
+    if ($('impFac')) $('impFac').onchange = (e) => { brouillon.facilite = e.target.value }   // V0.35
+    if ($('impRap')) $('impRap').onchange = (e) => { brouillon.rapidite = e.target.value }
   }
 
   /* ---------- Fenêtre « 🔗 Recette depuis un site » ---------- */
@@ -331,7 +397,7 @@
       '<p>Le plus simple : sur la page de la recette dans Chrome, touche « Partager » puis « Kitchen ». Sinon, colle l’adresse ici.</p>' +
       field('Adresse de la page', 'impUrl', valeur || '', 'url', 'placeholder="https://…" inputmode=url') +
       '<div class=row>' + btn('📋 Coller', async () => { try { const u = I.lien(await navigator.clipboard.readText()); if (u) $('impUrl').value = u; else alert('Pas de lien dans le presse-papiers.') } catch (e) { alert('Colle l’adresse à la main (appui long dans la case).') } }, 'import.site') + ' ' +
-      btn('📖 Lire la recette', () => { const u = I.lien(val('impUrl')); if (!u) throw new Error('Colle une adresse qui commence par https://'); $('modal').close(); recevoirLien(u) }, 'import.lire', 'primary') + '</div>' +
+      btn('✅ Ajouter la recette', () => { const u = I.lien(val('impUrl')); if (!u) throw new Error('Colle une adresse qui commence par https://'); $('modal').close(); recevoirLien(u) }, 'import.lire', 'primary fluo') + '</div>' +
       '<p><small>Seule l’adresse part vers le site, depuis le relais Google. La page est gardée (lien et copie du texte).</small></p>')
   }
   function recevoirLien (u) {
@@ -356,12 +422,17 @@
     const pdf = (e.images || []).filter((f) => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')))
     if (pdf.length && globalThis.TicketsKitchenUI) { go('tickets'); return TicketsKitchenUI.recevoirPdf(pdf) }
     const fichiers = (e.images || []).filter((f) => f && /^image\//.test(f.type || ''))
+    const video = (e.images || []).find((f) => f && /^video\//.test(f.type || ''))
     go('recettes')
-    if (fichiers.length) {
+    if (video && !fichiers.length) {   // V0.35 : une vidéo partagée (bêta)
+      brouillon = { images: [], lien: lien && I.estInstagram(lien) ? lien : '', rid: '', type: 'capture' }
+      await videoVersBrouillon(video)
+      ouvrirPhoto('', true)
+    } else if (fichiers.length) {
       brouillon = { images: [], lien: lien && I.estInstagram(lien) ? lien : '', rid: '', type: fichiers.every((f) => f.type === 'image/png') ? 'capture' : 'photo' }
       $('status').textContent = '⏳ Préparation des images reçues…'
       for (const f of fichiers.slice(0, 12)) { try { brouillon.images.push(await preparerImage(f)) } catch (x) { /* image ignorée */ } }
-      $('status').textContent = brouillon.images.length + ' image(s) reçue(s) : vérifie, ajoute le lien si tu l’as, puis « Lire la recette ».'
+      $('status').textContent = brouillon.images.length + ' image(s) reçue(s) : vérifie, ajoute le lien si tu l’as, puis « Ajouter la recette ».'
       ouvrirPhoto('', true)
     } else if (lien) {
       recevoirLien(lien)
@@ -483,8 +554,47 @@
     const enCours = r.origine && r.origine.lecture === 'en-cours' && Date.now() - Date.parse(r.majLe) < 3 * 60000
     return '<small class="import-badge">' + (enCours ? '⏳ Lecture en cours' : r.statut === 'a-verifier' ? '⚠️ À vérifier' + (r.ia ? ' · créée par l’IA' : '') : '✍️ À compléter') + '</small>'
   }
+  /* ---------- V0.35 : chercher une recette sur Internet (point orange du 21/12 : « si le propriétaire n'a pas trouvé la recette,
+     elle indique un nom et Kitchen va d'elle-même chercher une recette sur Internet »). Relais 1.8 : seul le nom part chez
+     Gemini (Google), qui trouve des pages ; le relais ne garde que les pages avec une vraie fiche recette ; la recette
+     choisie est ensuite lue sur le site, sans IA, et son adresse reste dans la fiche. ---------- */
+  const MESSAGES_WEB = {
+    action: 'Le relais Google doit être mis à jour (relais 1.8) pour chercher sur Internet. En attendant : 🔍 ou « 🔗 Depuis un site ».',
+    cle: 'Le relais Google doit être mis à jour (relais 1.8) pour chercher sur Internet.',
+    coupe: 'La lecture des sites ou Gemini est coupée (Mon espace › Ajouter des recettes).',
+    'gemini-cle': 'La recherche n’est pas prête : la clé Gemini doit être rangée dans le relais.',
+    quota: 'Gemini a atteint sa limite gratuite pour aujourd’hui : réessaie demain.',
+    'non-relie': 'Kitchen n’est pas reliée au relais sur ce téléphone (Mon espace › Partage entre appareils).',
+    reseau: 'Pas de réseau pour l’instant.',
+    format: 'Tape au moins trois lettres.'
+  }
+  function chercherWeb (nom, creneau) {
+    const rendre = (resultat) => show('🌐 Chercher une recette sur Internet', 'recherche.web',
+      '<p><small>Ce que tu tapes part chez Gemini (Google) pour trouver des pages de recettes ; rien d’autre. La recette choisie est ensuite lue sur son site et gardée avec son adresse.' + (creneau ? ' Elle ira ensuite au menu de ' + esc(dateLabel(creneau.d) + ' ' + creneau.t) + '.' : '') + '</small></p>' +
+      field('Le nom de la recette', 'webNom', nom || '', 'search', 'placeholder="Ex. : pâtes carbonara aux champignons" autocomplete=off') +
+      '<div class=row>' + btn('🔎 Chercher', () => { const n = val('webNom').trim(); if (n.length < 3) throw new Error(MESSAGES_WEB.format); avecAccord(() => lancer(n)) }, 'recherche.web', 'primary fluo') + '</div>' + (resultat || ''))
+    async function lancer (n) {
+      if (!reglages().sites || !reglages().gemini || accord() === 'non') { rendre('<p class=import-alerte>' + esc(MESSAGES_WEB.coupe) + '</p>'); return }
+      nom = n; rendre('<p>⏳ Je cherche « ' + esc(n) + ' »…</p>')
+      const rep = await relais('recette-chercher', { nom: n })
+      if (!rep || !rep.ok) { rendre('<p class=import-alerte>' + esc(MESSAGES_WEB[rep && rep.erreur] || MESSAGES.defaut) + '</p>'); return }
+      const l = rep.propositions || []
+      rendre(l.length ? '<p><small>Trouvé avec Gemini, vérifié sur chaque site : ' + l.length + ' recette' + (l.length > 1 ? 's' : '') + '.</small></p>' + l.map((p, i) => '<div class="card web-prop"><b>' + esc(p.titre) + '</b><small>' + esc(p.site) + '</small><div class=row><a class=bouton href="' + esc(p.url) + '" target=_blank rel="noopener noreferrer">Voir la page ↗</a>' +
+        btn('✅ Ajouter cette recette', async () => {
+          $('modal').close()
+          await ajouter({ type: 'site', url: p.url })
+          const r = rows('recettes').filter((x) => x.origine && x.origine.url === p.url).sort((a, b) => b.creeLe.localeCompare(a.creeLe))[0]
+          if (r && creneau && typeof addPlan === 'function') change(() => addPlan(creneau.d, creneau.t, r.id, cfg().parts))
+          $('status').textContent = r ? '✓ « ' + r.nom + ' » ajoutée' + (creneau ? ' et mise au menu' : '') + ' : vérifie-la avec l’original.' : 'Recette ajoutée.'
+        }, 'recherche.web-ajouter', 'primary') + '</div></div>').join('') : '<p>Aucune page avec une vraie fiche recette trouvée pour « ' + esc(n) + ' ». Essaie un autre nom, plus simple.</p>')
+    }
+    rendre('')
+    const champ = $('webNom'); if (champ) champ.focus()
+  }
+  globalThis.RechercheWebKitchen = TELEPHONE ? { ouvrir: chercherWeb } : null   // seulement sur le téléphone (relais)
+
   globalThis.ImportKitchenUI = {
-    entete, badge, voirOriginal, relire, lire, ajouter, recevoirLien, ouvrirPhoto, ouvrirSite, MESSAGES,
+    entete, badge, voirOriginal, relire, lire, ajouter, recevoirLien, ouvrirPhoto, ouvrirSite, ajoutRapide, MESSAGES,
     // (V0.29) Ce que les tickets de caisse réutilisent : le relais, les originaux, l'accord, le bouton « Couper ».
     outils: { relais, original, garderLocal, lireLocal, preparerImage, avecAccord, accord, reglages, iaPermise, aleatoire, message, MESSAGES, TELEPHONE, nomAppareil, quand, montrerOriginal, VERS }
   }
@@ -525,7 +635,7 @@
     show('❓ Ajouter une recette', 'import.aide',
       '<p><b>1. Une recette d’un site</b> : sur la page de la recette dans Chrome, touche ⋮ puis « Partager », puis « Kitchen ». La fiche se remplit toute seule en quelques secondes.</p>' +
       '<p><b>2. Une recette d’Instagram</b> : fais une capture d’écran de la recette (ingrédients bien visibles), puis « Partager » la capture vers « Kitchen ». Si tu peux, ajoute le lien du post (dans Instagram : ⋯ puis « Copier le lien », et « Coller le lien » dans Kitchen).</p>' +
-      '<p><b>3. Une recette d’un livre</b> : dans Kitchen, onglet Recettes, touche « 📷 Recette depuis une photo ». Prends la page bien à plat, avec de la lumière. Plusieurs pages ? « Prendre une page en photo » encore, puis « Lire la recette ».</p>' +
+      '<p><b>3. Une recette d’un livre</b> : dans Kitchen, onglet Recettes, touche « 📷 Recette depuis une photo ». Prends la page bien à plat, avec de la lumière. Plusieurs pages ? « Prendre une page en photo » encore, puis « Ajouter la recette ».</p>' +
       '<p><b>Ensuite</b> : la fiche est marquée « ⚠️ À vérifier ». Touche « 📄 Voir l’original » et compare : les quantités douteuses sont marquées ⚠️. Si tout est juste : « ✅ J’ai vérifié ». Sinon : « ✏️ Corriger ».</p>' +
       '<p><b>Si la lecture échoue</b> : rien n’est perdu. La recette reste « ✍️ à compléter » avec son original ; touche « 🔄 Relire » plus tard, ou « ✏️ Compléter » pour la recopier.</p>' +
       '<p><small>Kitchen n’apparaît pas dans « Partager » ? Elle doit être installée sur l’écran d’accueil (Chrome ⋮ › « Ajouter à l’écran d’accueil » ou « Installer l’application »). Après une mise à jour, la réinstaller peut être nécessaire.</small></p>')

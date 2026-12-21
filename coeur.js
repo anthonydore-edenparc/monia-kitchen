@@ -35,6 +35,8 @@ function verifier(k,x){
  case 'habitudes':if(!produit(x)||!x.q||!texte(x.info)||!texte(x.photo)||x.photo.length>150000||!/^data:image[/]jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.photo))erreur();break
  case 'recettes':if(!texte(x.nom)||!texte(x.etapes)||!nb(x.minutes)||!nb(x.parts)||!x.parts||!Array.isArray(x.ingredients)||!x.ingredients.length&&x.statut!=='a-completer'||!x.ingredients.every(ingredientOk))erreur()
  if(x.statut!==undefined&&!['a-verifier','a-completer'].includes(x.statut)||x.origine!==undefined&&!origineOk(x.origine)||x.ia!==undefined&&typeof x.ia!=='boolean')erreur()
+ // MONIA V0.35 : notes de facilité et de rapidité (0 à 10), facultatives
+ if(x.facilite!==undefined&&!(Number.isInteger(x.facilite)&&x.facilite>=0&&x.facilite<=10)||x.rapidite!==undefined&&!(Number.isInteger(x.rapidite)&&x.rapidite>=0&&x.rapidite<=10))erreur()
  // MONIA V0.34.1 : un commentaire à côté de la photo (« un plat goûté au restaurant… »), facultatif
  if(x.commentaire!==undefined&&!(typeof x.commentaire==='string'&&x.commentaire.length<=1000))erreur()
  // MONIA V0.32 : moment(s) de la recette (petit-déjeuner, repas, goûter, dessert, apéritif), facultatif

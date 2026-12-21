@@ -70,6 +70,8 @@ function ligneSynthese(r){
  if(y.gout!=null)bits.push('😋 '+libelle('gout',y.gout))
  if(y.prix!=null)bits.push('💰 '+libelle('prix',y.prix))
  bits.push('⏱️ '+r.minutes+' min')
+ if(Number.isInteger(r.facilite))bits.push('👌 facilité '+r.facilite+'/10')   // MONIA V0.35
+ if(Number.isInteger(r.rapidite))bits.push('⚡ rapidité '+r.rapidite+'/10')
  if(y.famille!=null)bits.push('👨‍👩‍👧‍👦 '+libelle('famille',y.famille))
  if(y.fois)bits.push('🔁 '+y.fois+' fois')
  if(y.derniere)bits.push('dernière : '+dateCourte(y.derniere))
@@ -211,5 +213,56 @@ function resultatsHtml(q){
 function rechercher(){
  show('Rechercher une recette','recherche.fenetre','<label>Que veux-tu cuisiner ?<input id=q type=search autocomplete=off placeholder="Ex. : courgettes et jambon, moins de 30 min"></label><small>Astuce : le micro de ton clavier permet de dicter.</small><div id=resq>'+resultatsHtml('')+'</div>')
  const q=$('q');q.focus()
- q.oninput=()=>{$('resq').innerHTML=resultatsHtml(q.value)}
+ // MONIA V0.35 : « 🌐 Chercher sur Internet » sous les résultats (téléphone, relais 1.8).
+ const web=()=>globalThis.RechercheWebKitchen&&!pont()&&q.value.trim().length>2?'<p>'+btn('🌐 Chercher « '+esc(q.value.trim().slice(0,60))+' » sur Internet',()=>RechercheWebKitchen.ouvrir(q.value.trim()),'recherche.web','fluo wide')+'</p>':''
+ q.oninput=()=>{$('resq').innerHTML=resultatsHtml(q.value)+web()}
+}
+
+/* MONIA V0.35 — Courses proposées (points orange du 21/12 : « une liste de courses en fonction des statistiques :
+   ce que nous sommes susceptibles d'acheter à ce moment précis », et l'idée de l'IA du PC : « les recettes notées 7 à 10 »).
+   1) D'après les tickets : chaque produit acheté au moins 2 jours différents a un rythme (tous les N jours) ;
+      il est proposé quand le dernier achat date d'au moins 80 % de ce rythme. Rien ne part : tout est calculé ici.
+   2) Les recettes bien notées (7/10 ou plus, par toi ou par la famille) : leurs ingrédients qui manquent au stock. */
+function habitudesAchat(){
+ const noms=new Map(rows('libelles').map(x=>[x.libelle,x])),jours=new Map(),aujourdhui=new Date(iso(new Date())+'T12:00:00')
+ for(const t of rows('tickets'))for(const a of t.articles||[]){
+  const m=noms.get(a.l);if(m&&m.ignore)continue
+  const nom=(m?m.nom:a.l).trim();if(!nom||/^(remise|total|carte|tva|sous-?total)/i.test(nom))continue
+  const k=nom.toLowerCase(),e=jours.get(k)||{nom,dates:new Set(),q:[]}
+  e.dates.add(t.date.slice(0,10))
+  if(m&&m.quantite&&m.unite)e.q.push([m.quantite,m.unite]);else if(a.q&&a.u==='kg')e.q.push([Math.round(a.q*1000),'g']);else if(a.q&&a.u==='pc')e.q.push([a.q,'pc']);else e.q.push([1,'pc'])
+  jours.set(k,e)
+ }
+ const l=[]
+ for(const e of jours.values()){
+  const d=[...e.dates].sort();if(d.length<2)continue
+  const premier=new Date(d[0]+'T12:00:00'),dernier=new Date(d[d.length-1]+'T12:00:00')
+  const rythme=Math.max(1,Math.round((dernier-premier)/86400000/(d.length-1))),depuis=Math.round((aujourdhui-dernier)/86400000)
+  if(rythme>60)continue
+  const [q,unite]=e.q.sort((a,b)=>a[0]-b[0])[Math.floor(e.q.length/2)]
+  l.push({nom:e.nom,q,unite,rythme,depuis,fois:d.length,ratio:depuis/rythme})
+ }
+ return l.filter(x=>x.ratio>=0.8).sort((a,b)=>b.ratio-a.ratio).slice(0,30)
+}
+function recettesAimees(){
+ return rows('recettes').filter(r=>!r.statut&&r.ingredients.length).map(r=>{
+  const n=note(r),moy=n&&Array.isArray(n.scores)?n.scores.reduce((a,b)=>a+b,0)/n.scores.length:null,fam=noteFamille(r)
+  const meilleure=Math.max(moy??-1,fam??-1)
+  const manque=quantites(r,cfg().parts).map(i=>{const a=rows('placards').find(x=>cle(x)===cle(i));return {...i,q:Math.max(0,i.q-(a?.q||0))}}).filter(i=>i.q>0)
+  return {r,note:meilleure,manque}
+ }).filter(x=>x.note>=7&&x.manque.length).sort((a,b)=>b.note-a.note).slice(0,12)
+}
+function coursesProposees(){
+ const deja=new Set(rows('courses').map(cle)),h=habitudesAchat(),a=recettesAimees(),nbTickets=rows('tickets').length
+ const ligne=(i,k,coche,txt)=>'<label class="prop-courses"><input type=checkbox data-prop="'+k+'"'+(coche?' checked':'')+'> <span><b>'+esc(i.nom)+'</b> · '+i.q+' '+i.unite+'<small>'+esc(txt)+'</small></span></label>'
+ show('🧠 Courses proposées','courses.proposees',
+  '<h3>D’après vos tickets de caisse</h3>'+(nbTickets<2?'<p><small>Il faut au moins deux tickets (onglet Tickets) pour connaître vos habitudes.</small></p>':
+   h.length?'<p><small>Ce que vous achetez régulièrement et qui revient bientôt. Calculé sur ce téléphone, rien ne part.</small></p>'+h.map((i,j)=>ligne(i,'h'+j,i.ratio>=1&&!deja.has(cle(i)),'tous les '+i.rythme+' j · dernier achat il y a '+i.depuis+' j'+(deja.has(cle(i))?' · déjà dans la liste':''))).join(''):'<p><small>Rien ne revient pour l’instant.</small></p>')+
+  '<h3>Les recettes que vous aimez (7/10 ou plus)</h3>'+(a.length?a.map((x,j)=>'<label class="prop-courses"><input type=checkbox data-prop="r'+j+'"> <span><b>'+esc(x.r.nom)+'</b> · '+Math.round(x.note*10)/10+'/10<small>Il manque '+x.manque.length+' ingrédient'+(x.manque.length>1?'s':'')+' : '+esc(x.manque.map(i=>i.nom).slice(0,5).join(', '))+(x.manque.length>5?'…':'')+'</small></span></label>').join(''):'<p><small>Aucune recette notée 7/10 ou plus ne manque d’ingrédients (« Fréquence au menu » ou « ⭐ Évaluer » pour les noter).</small></p>')+
+  '<div class=row>'+btn('🛒 Ajouter à la liste',()=>{
+   const coches=[...document.querySelectorAll('#modal input[data-prop]:checked')].map(e=>e.dataset.prop)
+   if(!coches.length)throw Error('Coche au moins une ligne.')
+   change(()=>{for(const c of coches){if(c[0]==='h'){const i=h[+c.slice(1)];if(!deja.has(cle(i)))addBuy({nom:i.nom,q:i.q,unite:i.unite})}else for(const i of a[+c.slice(1)].manque)addBuy(i)}})
+   $('modal').close();$('status').textContent='✓ Ajouté à la liste de courses.'
+  },'courses.proposees-ajouter','primary')+'</div>')
 }
