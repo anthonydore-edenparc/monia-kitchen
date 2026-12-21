@@ -18,7 +18,7 @@ const ingredientOk=i=>produit(i)&&(i.q>0||i.q===0&&texte(i.ligne)&&i.ligne.trim(
 const articleOk=a=>a&&texte(a.l)&&a.l.length<=80&&Number.isFinite(a.p)&&(a.q===undefined||Number.isFinite(a.q)&&a.q>0&&['kg','pc'].includes(a.u))&&(a.pu===undefined||Number.isFinite(a.pu))&&(a.doute===undefined||typeof a.doute==='boolean')
 function origineOk(o){
  if(!o||typeof o!=='object'||Array.isArray(o)||JSON.stringify(o).length>20000)return false
- if(!['site','instagram','photo','capture','ticket'].includes(o.type))return false
+ if(!['site','instagram','photo','capture','ticket','plat'].includes(o.type))return false
  const lien=u=>u===undefined||texte(u)&&u.length<=2000&&/^https?:\/\//i.test(u)
  if(!lien(o.url)||!lien(o.lien))return false
  if(o.pages!==undefined&&!(Array.isArray(o.pages)&&o.pages.length<=12&&o.pages.every(p=>p&&RE_ORIGINE_NOM.test(p.nom)&&Number.isInteger(p.l)&&Number.isInteger(p.h))))return false
@@ -35,6 +35,8 @@ function verifier(k,x){
  case 'habitudes':if(!produit(x)||!x.q||!texte(x.info)||!texte(x.photo)||x.photo.length>150000||!/^data:image[/]jpeg;base64,[A-Za-z0-9+/=]+$/.test(x.photo))erreur();break
  case 'recettes':if(!texte(x.nom)||!texte(x.etapes)||!nb(x.minutes)||!nb(x.parts)||!x.parts||!Array.isArray(x.ingredients)||!x.ingredients.length&&x.statut!=='a-completer'||!x.ingredients.every(ingredientOk))erreur()
  if(x.statut!==undefined&&!['a-verifier','a-completer'].includes(x.statut)||x.origine!==undefined&&!origineOk(x.origine)||x.ia!==undefined&&typeof x.ia!=='boolean')erreur()
+ // MONIA V0.34.1 : un commentaire à côté de la photo (« un plat goûté au restaurant… »), facultatif
+ if(x.commentaire!==undefined&&!(typeof x.commentaire==='string'&&x.commentaire.length<=1000))erreur()
  // MONIA V0.32 : moment(s) de la recette (petit-déjeuner, repas, goûter, dessert, apéritif), facultatif
  if(x.moments!==undefined&&!(Array.isArray(x.moments)&&x.moments.length<=5&&new Set(x.moments).size===x.moments.length&&x.moments.every(m=>['petit-dejeuner','repas','gouter','dessert','apero'].includes(m))))erreur()
  // MONIA V0.21 : photo du plat facultative (réduite, JPEG)

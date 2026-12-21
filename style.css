@@ -241,3 +241,7 @@ button.danger{border-color:#c0392b;color:#c0392b}
 .profils-choix button{min-height:48px;padding:6px 16px;font-size:17px}
 .bandeau-qui{border:2px solid var(--or,#d4b062)}
 .bandeau-qui h3{margin:0 0 4px}
+/* MONIA V0.34.1 : un commentaire à côté de la photo du plat */
+.commentaire-plat{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,currentColor 7%,transparent);white-space:pre-wrap;line-height:1.4}
+.champ-commentaire{display:grid;gap:6px;margin:8px 0}
+.champ-commentaire textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:10px}

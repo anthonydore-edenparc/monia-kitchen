@@ -19,6 +19,7 @@
   // Décision provisoire (choix délégués à Claude par le propriétaire de MONIA) : à revoir selon l'usage.
   const DECISION = { le: '18/12/2026', revoir: '2027-01-18', texte: 'Lecture des sites par le relais, lecture des photos et captures par Gemini (Google) : choix provisoires faits le 18/12/2026, à revoir selon l’usage.' }
   const MESSAGES = {
+    plat: 'Un plat goûté : complète la recette quand tu veux (ingrédients, étapes). Ta photo et ton commentaire sont gardés.',
     'non-relie': 'Kitchen n’est pas reliée au relais sur ce téléphone : l’original est gardé ici. Relie-la (Mon espace › Partage entre appareils), puis touche « 🔄 Relire ».',
     reseau: 'Pas de réseau : l’original est gardé. Touche « 🔄 Relire » quand le réseau revient.',
     relais: 'Le relais n’a pas répondu : l’original est gardé. Touche « 🔄 Relire » un peu plus tard.',
@@ -163,11 +164,15 @@
     if (job.lien) origine.lien = job.lien
     if (pages.length) origine.pages = pages
     const hote = job.url ? (String(job.url).match(/^https?:\/\/(?:www\.)?([^/?#:]+)/i) || [])[1] : ''
-    const titre = job.type === 'site' ? 'Recette de ' + (hote || 'un site') + ' (lecture…)' : job.type === 'instagram' ? 'Recette Instagram (lecture…)' : 'Recette en photo (lecture…)'
-    const r = put('recettes', { nom: titre, minutes: 0, parts: (cfg() && cfg().parts) || 4, ingredients: [], etapes: '', statut: 'a-completer', origine })
+    const titre = job.type === 'plat' ? 'Plat goûté (lecture…)' : job.type === 'site' ? 'Recette de ' + (hote || 'un site') + ' (lecture…)' : job.type === 'instagram' ? 'Recette Instagram (lecture…)' : 'Recette en photo (lecture…)'
+    const neuve = { nom: titre, minutes: 0, parts: (cfg() && cfg().parts) || 4, ingredients: [], etapes: '', statut: 'a-completer', origine }
+    if (job.commentaire) neuve.commentaire = String(job.commentaire).slice(0, 1000)   // V0.34.1
+    const r = put('recettes', neuve)
     page = 'recettes'
     change(() => {})
     if (job.type === 'instagram' && !pages.length) return terminer(r.id, { lecture: 'aucune' }, {}, MESSAGES.instagram)
+    // V0.34.1 : un plat goûté (restaurant…) : pas de lecture par l'IA, la photo devient la photo du plat
+    if (job.type === 'plat') { let photo = null; try { photo = job.images && job.images[0] ? await photoPetite(job.images[0].data) : null } catch (e) { photo = null } return terminer(r.id, { lecture: 'aucune' }, photo ? { photo } : {}, MESSAGES.plat) }
     $('status').textContent = '⏳ Lecture de la recette…'
     await lire(r.id)
   }
@@ -275,7 +280,7 @@
   const avecAccord = (suite) => (accord() ? suite() : demanderAccord(suite))
 
   /* ---------- Fenêtre « 📷 Recette depuis une photo » (pages de livre, captures, galerie) ---------- */
-  let brouillon = { images: [], lien: '', rid: '', type: 'photo' }
+  let brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
   function ouvrirPhoto (rid, recues) {
     if (!TELEPHONE) return
     if (!recues) brouillon = { images: [], lien: '', rid: rid || '', type: 'photo' }
@@ -287,16 +292,23 @@
       '<label class="bouton" data-point="cuisine.import.photo">🖼️ Choisir des captures ou des photos<input id=impGalerie type=file accept="image/*" multiple hidden></label></div>' +
       (vignettes ? '<div class="import-vignettes">' + vignettes + '</div>' : '<p><small>Aucune page pour l’instant.</small></p>') +
       (brouillon.images.some((im) => im.floue) ? '<p class="import-alerte">⚠ Une photo semble floue : zoome dessus ; si tu n’arrives pas à lire le texte, retire-la et reprends-la.</p>' : '') +
+      (cible ? '' : '<label class=champ-commentaire>💬 Ton commentaire (facultatif) : décris le plat, où tu l’as mangé, ce qui t’a plu<textarea id=impCom maxlength=1000 rows=3>' + esc(brouillon.commentaire || '') + '</textarea></label>') +
       (cible ? '' : field('Lien du post Instagram (facultatif)', 'impLien', brouillon.lien, 'url', 'placeholder="https://www.instagram.com/p/…" inputmode=url') + btn('📋 Coller le lien', async () => { try { const t = await navigator.clipboard.readText(); const u = I.lien(t); if (u) { brouillon.lien = u; $('impLien').value = u } else alert('Pas de lien dans le presse-papiers.') } catch (e) { alert('Colle le lien à la main (appui long dans la case).') } }, 'import.photo')) +
       '<div class=row>' + btn('📖 Lire la recette', () => {
         if (!brouillon.images.length) throw new Error('Ajoute d’abord au moins une photo ou une capture.')
         const lien = $('impLien') ? val('impLien') : ''
         if (lien && !/^https?:\/\//i.test(lien)) throw new Error('Le lien doit commencer par https://')
-        const b = brouillon
-        brouillon = { images: [], lien: '', rid: '', type: 'photo' }
+        const b = brouillon, com = $('impCom') ? $('impCom').value.trim() : ''
+        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
         $('modal').close()
-        avecAccord(() => (b.rid ? ajouterPages(b.rid, b.images) : ajouter({ type: lien && I.estInstagram(lien) ? 'instagram' : b.type, lien: lien || undefined, images: b.images })))
-      }, 'import.lire', 'primary') + (globalThis.TicketsKitchenUI && !cible && brouillon.images.length ? ' ' + btn('🧾 C’est un ticket de caisse', () => { const im = brouillon.images; brouillon = { images: [], lien: '', rid: '', type: 'photo' }; $('modal').close(); go('tickets'); TicketsKitchenUI.ouvrirPhoto(im) }, 'tickets.photo') : '') + '</div>' +
+        avecAccord(() => (b.rid ? ajouterPages(b.rid, b.images) : ajouter({ type: lien && I.estInstagram(lien) ? 'instagram' : b.type, lien: lien || undefined, images: b.images, commentaire: com })))
+      }, 'import.lire', 'primary') + (!cible && brouillon.images.length ? ' ' + btn('🍽️ C’est un plat (restaurant…)', () => {
+        // V0.34.1 (point orange du 20/12) : garder la photo d'un plat goûté avec un commentaire, sans lecture par l'IA
+        const b = brouillon, com = $('impCom') ? $('impCom').value.trim() : ''
+        brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '' }
+        $('modal').close()
+        ajouter({ type: 'plat', images: b.images.slice(0, 1), commentaire: com })
+      }, 'import.plat') : '') + (globalThis.TicketsKitchenUI && !cible && brouillon.images.length ? ' ' + btn('🧾 C’est un ticket de caisse', () => { const im = brouillon.images; brouillon = { images: [], lien: '', rid: '', type: 'photo' }; $('modal').close(); go('tickets'); TicketsKitchenUI.ouvrirPhoto(im) }, 'tickets.photo') : '') + '</div>' +
       '<p><small>L’original est toujours gardé, même si la lecture échoue.</small></p>')
     const prendre = async (input) => {
       const fichiers = Array.from(input.files || []).filter((f) => /^image\//.test(f.type))
@@ -310,6 +322,7 @@
     }
     if ($('impCamera')) $('impCamera').onchange = (e) => prendre(e.target)
     if ($('impGalerie')) $('impGalerie').onchange = (e) => prendre(e.target)
+    if ($('impCom')) $('impCom').oninput = (e) => { brouillon.commentaire = e.target.value }   // V0.34.1 : gardé quand on ajoute une photo
   }
 
   /* ---------- Fenêtre « 🔗 Recette depuis un site » ---------- */
