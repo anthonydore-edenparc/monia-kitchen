@@ -259,3 +259,5 @@ button.fluo,button.primary.fluo{background:#C6FF00;color:#1A2600;border-color:#9
 [data-voir-recette]:hover{filter:brightness(1.05)}
 .import-compte button{font-weight:700}
 .filtre-statut{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* MONIA V0.38 : la photo d'origine sert d'image quand il n'y a pas de photo du plat */
+img.photo-originale{object-fit:cover;background:#fff}

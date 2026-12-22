@@ -78,7 +78,9 @@ function ligneSynthese(r){
  if(!y.nbAvis&&!y.fois)bits.push('jamais testée')
  return '<div class=synthese>'+bits.map(b=>'<span>'+esc(b)+'</span>').join('')+'</div>'
 }
-function visuel(r,classe='photo-plat'){return r.photo?'<img class="'+classe+'" alt="" src="'+r.photo+'">':'<div class=vignette-plat aria-hidden=true>'+emoji(r)+'</div>'}
+// MONIA V0.38 (point orange du 22/12 : « les photos de ma recette ne s'affichent pas ») : sans photo du plat, la photo d'origine
+// (celle prise avec le téléphone) sert d'image ; import.js la charge (sur l'appareil, sinon depuis le Drive).
+function visuel(r,classe='photo-plat'){if(r.photo)return '<img class="'+classe+'" alt="" src="'+r.photo+'">';const p=r.origine&&r.origine.type!=='ticket'&&(r.origine.pages||[])[0];return p&&/^[\w.-]{1,120}$/.test(p.nom||'')?'<div class="vignette-plat avec-original" data-photo-originale="'+p.nom+'" data-classe="'+classe+'" aria-hidden=true>'+emoji(r)+'</div>':'<div class=vignette-plat aria-hidden=true>'+emoji(r)+'</div>'}
 
 function evaluer(r){
  const mien=evaluationsDe(r).filter(e=>e.profil===profil()),dejaAujourdhui=mien.find(e=>e.date===aujourdhui()),base=dejaAujourdhui||mien[mien.length-1]

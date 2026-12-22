@@ -1,5 +1,5 @@
-/* Kitchen by (téléphone) — ed1fc6d7c594 */
-const CACHE = 'kitchen-ed1fc6d7c594';
+/* Kitchen by (téléphone) — 43ad28194a1a */
+const CACHE = 'kitchen-43ad28194a1a';
 const FICHIERS = ['./', './index.html', './manifest.webmanifest', './style.css', './coeur.js', './catalogue.js', './saisie.js', './app.js', './pdf.js', './pdf.worker.js', './icone.png', './grande.png', './kitchen.js', './inspiration.js', './signature.woff2', './partage-coeur.js', './partage.js', './import-coeur.js', './import.js', './tickets-coeur.js', './tickets.js', './points.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((k) => k.startsWith('kitchen-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -260,5 +260,5 @@ function fiche(h={}){
 }
 
 // MONIA V0.37 (point orange du 22/12 : « quand on clique sur la photo, ça ouvre la recette »)
-function photoCliquable(r){return visuel(r).replace('<img ','<img data-voir-recette="'+esc(r.id)+'" title="Voir la recette" ').replace('<div class=vignette-plat','<div data-voir-recette="'+esc(r.id)+'" title="Voir la recette" class=vignette-plat')}
+function photoCliquable(r){return visuel(r).replace('<img ','<img data-voir-recette="'+esc(r.id)+'" title="Voir la recette" ').replace(/<div class=("vignette-plat[^"]*"|vignette-plat)/,'<div data-voir-recette="'+esc(r.id)+'" title="Voir la recette" class=$1')}
 document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('[data-voir-recette]');if(!x)return;const r=find('recettes',x.dataset.voirRecette);if(r)detail(r)})

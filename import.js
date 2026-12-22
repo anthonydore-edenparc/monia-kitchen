@@ -600,7 +600,33 @@
   }
 
   // V0.37 : après le clic sur « à vérifier », on descend jusqu'aux fiches concernées
+  // V0.38 (point rouvert le 22/12) : une seule fiche ? elle s'ouvre directement ; plusieurs ? la liste de ces fiches seulement.
+  function montrerStatut (statut) {
+    const l = rows('recettes').filter((r) => r.statut === statut)
+    if (l.length === 1) { detail(l[0]); return }
+    filtreMoment = statut; render(); montrerFiltre()
+  }
   function montrerFiltre () { setTimeout(() => { const x = document.querySelector('.filtre-statut'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 60) }
+  // V0.38 : les photos d'origine affichées comme image de la recette quand il n'y a pas de photo du plat.
+  // Dans une liste sur le téléphone : seulement si l'image est déjà sur l'appareil (pas de données mobiles) ; sur une fiche ouverte
+  // ou sur le PC (Drive synchronisé) : aussi depuis le Drive.
+  const imagesOriginales = new Map()
+  async function remplirOriginaux () {
+    for (const el of document.querySelectorAll('[data-photo-originale]:not([data-charge])')) {
+      el.setAttribute('data-charge', '1')
+      const nom = el.dataset.photoOriginale, ouverte = !!el.closest('dialog')
+      let v = imagesOriginales.get(nom)
+      if (!v) v = (TELEPHONE && !ouverte) ? await lireLocal(nom) : await original(nom)
+      if (!v || !/^data:image\//.test(String(v))) { el.removeAttribute('data-charge'); el.setAttribute('data-charge', 'absent'); continue }
+      imagesOriginales.set(nom, v)
+      const img = document.createElement('img'); img.className = (el.dataset.classe || 'photo-plat') + ' photo-originale'; img.alt = ''; img.src = v
+      if (el.dataset.voirRecette) { img.dataset.voirRecette = el.dataset.voirRecette; img.title = 'Voir la recette' }
+      el.replaceWith(img)
+    }
+  }
+  let attenteOriginaux = 0
+  new MutationObserver(() => { clearTimeout(attenteOriginaux); attenteOriginaux = setTimeout(remplirOriginaux, 80) }).observe(document.documentElement, { childList: true, subtree: true })
+
   const recettesAvant = recettes
   recettes = function () {
     const l = rows('recettes'), av = l.filter((r) => r.statut === 'a-verifier').length, ac = l.filter((r) => r.statut === 'a-completer').length
@@ -609,7 +635,7 @@
         '<p><small>Depuis Chrome, Instagram ou la Galerie : « Partager » puis « Kitchen ».</small></p>'
         : '<p><small>Les recettes des sites, d’Instagram et des livres s’ajoutent depuis Kitchen sur le téléphone (« Partager » ou 📷). Ici, tu peux les vérifier et les corriger.</small></p>' + btn('❓ Comment faire', aide, 'import.aide')) +
       // V0.37 (point orange du 22/12) : les compteurs sont des boutons qui montrent ces fiches
-      (av || ac ? '<p class="import-compte">' + (av ? btn('⚠️ ' + av + ' fiche' + (av > 1 ? 's' : '') + ' à vérifier', () => { filtreMoment = 'a-verifier'; render(); montrerFiltre() }, 'import.verifier') : '') + (av && ac ? ' ' : '') + (ac ? btn('✍️ ' + ac + ' à compléter', () => { filtreMoment = 'a-completer'; render(); montrerFiltre() }, 'import.verifier') : '') + '</p>' : '')) + recettesAvant()
+      (av || ac ? '<p class="import-compte">' + (av ? btn('⚠️ ' + av + ' fiche' + (av > 1 ? 's' : '') + ' à vérifier', () => montrerStatut('a-verifier'), 'import.verifier') : '') + (av && ac ? ' ' : '') + (ac ? btn('✍️ ' + ac + ' à compléter', () => montrerStatut('a-completer'), 'import.verifier') : '') + '</p>' : '')) + recettesAvant()
   }
 
   /* ---------- Mon espace : « Ajouter des recettes » (réglages, accord, ce qui est parti, décision à revoir) ---------- */
