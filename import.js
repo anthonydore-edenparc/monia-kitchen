@@ -599,6 +599,8 @@
     outils: { relais, original, garderLocal, lireLocal, preparerImage, avecAccord, accord, reglages, iaPermise, aleatoire, message, MESSAGES, TELEPHONE, nomAppareil, quand, montrerOriginal, VERS }
   }
 
+  // V0.37 : après le clic sur « à vérifier », on descend jusqu'aux fiches concernées
+  function montrerFiltre () { setTimeout(() => { const x = document.querySelector('.filtre-statut'); if (x) x.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, 60) }
   const recettesAvant = recettes
   recettes = function () {
     const l = rows('recettes'), av = l.filter((r) => r.statut === 'a-verifier').length, ac = l.filter((r) => r.statut === 'a-completer').length
@@ -606,7 +608,8 @@
       (TELEPHONE ? '<div class=row>' + btn('📷 Recette depuis une photo', () => ouvrirPhoto(), 'import.photo', 'primary') + ' ' + btn('🔗 Depuis un site', () => ouvrirSite(), 'import.site') + ' ' + btn('❓ Comment faire', aide, 'import.aide') + '</div>' +
         '<p><small>Depuis Chrome, Instagram ou la Galerie : « Partager » puis « Kitchen ».</small></p>'
         : '<p><small>Les recettes des sites, d’Instagram et des livres s’ajoutent depuis Kitchen sur le téléphone (« Partager » ou 📷). Ici, tu peux les vérifier et les corriger.</small></p>' + btn('❓ Comment faire', aide, 'import.aide')) +
-      (av || ac ? '<p class="import-compte">' + (av ? '⚠️ ' + av + ' fiche' + (av > 1 ? 's' : '') + ' à vérifier' : '') + (av && ac ? ' · ' : '') + (ac ? '✍️ ' + ac + ' à compléter' : '') + '</p>' : '')) + recettesAvant()
+      // V0.37 (point orange du 22/12) : les compteurs sont des boutons qui montrent ces fiches
+      (av || ac ? '<p class="import-compte">' + (av ? btn('⚠️ ' + av + ' fiche' + (av > 1 ? 's' : '') + ' à vérifier', () => { filtreMoment = 'a-verifier'; render(); montrerFiltre() }, 'import.verifier') : '') + (av && ac ? ' ' : '') + (ac ? btn('✍️ ' + ac + ' à compléter', () => { filtreMoment = 'a-completer'; render(); montrerFiltre() }, 'import.verifier') : '') + '</p>' : '')) + recettesAvant()
   }
 
   /* ---------- Mon espace : « Ajouter des recettes » (réglages, accord, ce qui est parti, décision à revoir) ---------- */

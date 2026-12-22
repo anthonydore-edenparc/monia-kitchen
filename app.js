@@ -125,7 +125,9 @@ function supprimer(id){
 function recettes(){
  const match=r=>quantites(r,cfg().parts).filter(i=>rows('placards').some(a=>cle(a)===cle(i)&&a.q>=i.q)).length
  const filtres='<div class="row filtres-moments">'+[['','Toutes']].concat(MOMENTS).map(([id,l])=>btn(l,()=>{filtreMoment=id;render()},'recettes.filtre',filtreMoment===id?'primary':'')).join('')+'</div>'
- return btn('＋ Ajouter une recette',capture,'recettes.ajouter','primary')+''+btn('🔍 Rechercher',rechercher,'recherche.ouvrir')+btn('✨ Inspiration',()=>inspiration(),'inspiration.ouvrir')+filtres+'<p>Les plats les mieux couverts par tes stocks apparaissent en premier.</p><div class=grid>'+rows('recettes').filter(r=>!filtreMoment||(r.moments||[]).includes(filtreMoment)).sort((a,b)=>!!a.statut-!!b.statut||match(b)/Math.max(1,b.ingredients.length)-match(a)/Math.max(1,a.ingredients.length)||b.creeLe.localeCompare(a.creeLe)).map(r=>card(r.nom,'recettes.fiche',(globalThis.ImportKitchenUI?ImportKitchenUI.badge(r):'')+badgesMoments(r)+visuel(r)+ligneSynthese(r)+'<small>'+match(r)+'/'+r.ingredients.length+' en stock · '+rows('votes').filter(v=>v.recette===r.id).length+' ♥</small>'+btn('Voir la recette',()=>detail(r),'recettes.voir')+' '+btn('⭐ Évaluer',()=>evaluer(r),'evaluations.evaluer')+' '+btn(note(r)?'Au menu : '+note(r).scores[1]+'/10':'Fréquence au menu',()=>rating(r),'notes.ouvrir'))).join('')+'</div>'
+ // MONIA V0.37 : « ⚠️ N fiches à vérifier » (barre d'ajout) montre seulement ces fiches ; la photo ouvre la recette
+ const special=filtreMoment==='a-verifier'||filtreMoment==='a-completer'
+ return btn('＋ Ajouter une recette',capture,'recettes.ajouter','primary')+''+btn('🔍 Rechercher',rechercher,'recherche.ouvrir')+btn('✨ Inspiration',()=>inspiration(),'inspiration.ouvrir')+filtres+(special?'<p class=filtre-statut><b>'+(filtreMoment==='a-verifier'?'⚠️ Seulement les fiches à vérifier':'✍️ Seulement les fiches à compléter')+'</b> '+btn('Tout voir',()=>{filtreMoment='';render()},'recettes.filtre')+'</p>':'')+'<p>Les plats les mieux couverts par tes stocks apparaissent en premier.</p><div class=grid>'+rows('recettes').filter(r=>!filtreMoment||(special?r.statut===filtreMoment:(r.moments||[]).includes(filtreMoment))).sort((a,b)=>!!a.statut-!!b.statut||match(b)/Math.max(1,b.ingredients.length)-match(a)/Math.max(1,a.ingredients.length)||b.creeLe.localeCompare(a.creeLe)).map(r=>card(r.nom,'recettes.fiche',(globalThis.ImportKitchenUI?ImportKitchenUI.badge(r):'')+badgesMoments(r)+photoCliquable(r)+ligneSynthese(r)+'<small>'+match(r)+'/'+r.ingredients.length+' en stock · '+rows('votes').filter(v=>v.recette===r.id).length+' ♥</small>'+btn('Voir la recette',()=>detail(r),'recettes.voir')+' '+btn('⭐ Évaluer',()=>evaluer(r),'evaluations.evaluer')+' '+btn(note(r)?'Au menu : '+note(r).scores[1]+'/10':'Fréquence au menu',()=>rating(r),'notes.ouvrir'))).join('')+'</div>'
 }
 // MONIA V0.28 : ingrédient douteux (⚠), ligne d'origine, ou sans quantité chiffrée (« sel, poivre »)
 const ligneIng=i=>globalThis.ImportKitchen?ImportKitchen.htmlIngredient(i,esc):esc(i.nom)+' · '+i.q+' '+i.unite
@@ -256,3 +258,7 @@ function fiche(h={}){
  finally{inputs.forEach(e=>e.disabled=false)}
  }
 }
+
+// MONIA V0.37 (point orange du 22/12 : « quand on clique sur la photo, ça ouvre la recette »)
+function photoCliquable(r){return visuel(r).replace('<img ','<img data-voir-recette="'+esc(r.id)+'" title="Voir la recette" ').replace('<div class=vignette-plat','<div data-voir-recette="'+esc(r.id)+'" title="Voir la recette" class=vignette-plat')}
+document.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('[data-voir-recette]');if(!x)return;const r=find('recettes',x.dataset.voirRecette);if(r)detail(r)})

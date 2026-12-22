@@ -254,3 +254,8 @@ button.fluo,button.primary.fluo{background:#C6FF00;color:#1A2600;border-color:#9
 .prop-courses{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent)}
 .prop-courses input{margin-top:4px;width:20px;height:20px}
 .prop-courses small{display:block;opacity:.8}
+/* MONIA V0.37 : photo cliquable, compteurs « à vérifier » cliquables */
+[data-voir-recette]{cursor:pointer}
+[data-voir-recette]:hover{filter:brightness(1.05)}
+.import-compte button{font-weight:700}
+.filtre-statut{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
