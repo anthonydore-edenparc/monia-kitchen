@@ -58,6 +58,15 @@ header{padding:4px 0 6px;border-bottom:1px solid var(--bord)}
 #chercher{font-size:15px}
 /* V0.31 : 📷 ticket en photo depuis l'en-tête (téléphone) */
 .photo-rapide{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border-radius:14px;background:var(--or,#d4b062);color:#1b1f2e;font-size:20px;cursor:pointer;position:relative}
+/* V0.39 : deux gros appareils photo sous l'en-tête (téléphone) : T = ticket (à gauche), R = recette (à droite) */
+.photos-rapides{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 2px;flex:1 1 100%;width:100%;box-sizing:border-box}
+.photos-rapides[hidden]{display:none}
+.photos-rapides .photo-rapide{flex-direction:column;gap:2px;min-height:88px;padding:8px;border-radius:18px;font-size:16px;font-weight:700;box-shadow:0 2px 0 rgb(0 0 0 / .15)}
+.photos-rapides .photo-t{background:var(--or,#d4b062);color:#1b1f2e}
+.photos-rapides .photo-r{background:#C2477F;color:#fff}
+.pr-appareil{position:relative;font-size:38px;line-height:1}
+.pr-lettre{position:absolute;right:-12px;bottom:-6px;min-width:26px;height:26px;display:grid;place-items:center;border-radius:50%;font-size:17px;font-weight:900;background:#1b1f2e;color:#fff;border:2px solid #fff;font-family:system-ui,sans-serif}
+.pr-nom{letter-spacing:.02em}
 .photo-rapide[hidden]{display:none}
 .signature-pied{text-align:center;margin:28px 0 10px;color:var(--texte2);font-size:14px}
 .signature-pied .signature{font-size:30px;display:block;margin-top:2px}

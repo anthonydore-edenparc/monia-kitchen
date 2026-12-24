@@ -336,6 +336,26 @@
       (TELEPHONE ? '<p><small>Depuis Instagram, Chrome ou la Galerie : « Partager » puis « Kitchen ». Une vidéo Instagram : « Partager » › « Télécharger » dans Instagram (si l’auteur le permet), puis partage la vidéo vers Kitchen.</small></p>' : '<p><small>Les photos et les partages se font depuis Kitchen sur le téléphone.</small></p>'))
   }
   if ($('ajoutRapide')) $('ajoutRapide').onclick = ajoutRapide
+  /* V0.39 (demande du propriétaire du 24/12) : deux gros appareils photo sous l'en-tête, sur le téléphone : « T » à gauche pour un
+     ticket (tickets.js), « R » à droite pour une recette. Un toucher ouvre l'appareil photo ; la page arrive dans
+     « Recette depuis une photo », prête à être lue (ou complétée par une 2e page). */
+  function photoRecetteRapide () {
+    const l = $('photoRecette'), i = $('photoRecetteInput'), rang = $('photosRapides')
+    if (!l || !i || !TELEPHONE) return
+    if (rang) rang.hidden = false
+    l.hidden = false
+    i.onchange = async () => {
+      const fichiers = Array.from(i.files || []).filter((f) => /^image\//.test(f.type))
+      i.value = ''
+      if (!fichiers.length) return
+      brouillon = { images: [], lien: '', rid: '', type: 'photo' }
+      $('status').textContent = '⏳ Préparation de la photo…'
+      for (const f of fichiers.slice(0, 12)) { try { brouillon.images.push(await preparerImage(f)) } catch (e) { alert(e.message) } }
+      $('status').textContent = ''
+      ouvrirPhoto('', true)
+    }
+  }
+  photoRecetteRapide()
 
   /* ---------- Fenêtre « 📷 Recette depuis une photo » (pages de livre, captures, galerie) ---------- */
   let brouillon = { images: [], lien: '', rid: '', type: 'photo', commentaire: '', facilite: '', rapidite: '' }
